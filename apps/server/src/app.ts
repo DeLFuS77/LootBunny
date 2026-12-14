@@ -23,6 +23,9 @@ import type { Config } from './config';
 import type { Db } from './db';
 import { readBurrow } from './burrow';
 import { registerRemote } from './remote';
+import type { Pace } from './claim/page';
+import { Claimer, CLAIM_STORES, type ClaimStore } from './claim/run';
+import { forgetSession } from './claim/state';
 import { Rounds } from './rounds';
 import { SettingsError, readSettings, writeSettings } from './settings';
 
@@ -41,6 +44,11 @@ export interface AppDeps {
   discoveryFetch?: typeof fetch;
   /** Whether rounds run on the schedule (and a first one at start). On unless a test turns it off. */
   autoRounds?: boolean;
+  /**
+   * Claims in Steam and GOG after each round. main.ts turns it on; tests that are not about claiming
+   * leave it off, and the others give their own waits.
+   */
+  claiming?: boolean | { pace?: Pace; storeTimeoutMs?: number };
 }
 
 /** How LootBunny names itself to the stores. */
@@ -84,15 +92,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   const sessionDays = () => readSettings(db).sessionDays;
 
+  const log = {
+    info: (message: string) => app.log.info(message),
+    error: (object: object, message: string) => app.log.error(object, message),
+  };
+  const claimer = deps.claiming
+    ? new Claimer({
+        db,
+        browser: deps.browser,
+        now,
+        log,
+        ...(typeof deps.claiming === 'object' ? deps.claiming : {}),
+      })
+    : null;
+
   const rounds = new Rounds({
     db,
     fetch: deps.discoveryFetch ?? fetch,
     now,
-    log: {
-      info: (message) => app.log.info(message),
-      error: (object, message) => app.log.error(object, message),
-    },
+    log,
     userAgent: USER_AGENT,
+    ...(claimer ? { claim: (runId: number) => claimer.runRound(runId) } : {}),
   });
 
   const startSession = (reply: FastifyReply) => {
@@ -204,15 +224,34 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     registerRemote(app, { db, config: deps.config, now, recheckMs: deps.remoteRecheckMs });
 
     app.get('/api/stores', async () => {
-      const rows = db.prepare('SELECT id, enabled, state FROM stores').all() as Array<{
+      const rows = db
+        .prepare(
+          'SELECT id, enabled, state, state_reason, state_since, account_name, session_checked_at FROM stores',
+        )
+        .all() as Array<{
         id: string;
         enabled: number;
         state: string;
+        state_reason: string | null;
+        state_since: number | null;
+        account_name: string | null;
+        session_checked_at: number | null;
       }>;
       const open = deps.browser.current();
+      const claiming = deps.browser.claiming();
       return STORE_IDS.map((id) => {
         const row = rows.find((entry) => entry.id === id);
-        return { id, enabled: row?.enabled === 1, state: row?.state ?? 'unknown', browserOpen: open === id };
+        return {
+          id,
+          enabled: row?.enabled === 1,
+          state: row?.state ?? 'unknown',
+          stateReason: row?.state_reason ?? null,
+          stateSince: row?.state_since ?? null,
+          accountName: row?.account_name ?? null,
+          sessionCheckedAt: row?.session_checked_at ?? null,
+          browserOpen: open === id,
+          claiming: claiming === id,
+        };
       });
     });
 
@@ -236,12 +275,38 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return { ok: true };
     });
 
-    app.post('/api/remote/close', async () => {
-      await deps.browser.close();
+    app.post('/api/stores/:id/logout', async (request, reply) => {
+      const { id } = request.params as { id: string };
+      if (!isStoreId(id)) return fail(reply, 404, 'unknown_store', 'There is no store with that name.');
+      if (rounds.running()) {
+        return fail(reply, 409, 'round_running', 'A round is running: try again when it ends.', {
+          running: true,
+        });
+      }
+      try {
+        deps.browser.forget(id);
+      } catch (error) {
+        if (error instanceof BrowserBusyError) {
+          return fail(reply, 409, 'browser_busy', error.message, { busy: error.store });
+        }
+        throw error;
+      }
+      forgetSession(db, id, now());
+      request.log.info(`Signed out of ${id}: its browser profile was deleted.`);
       return { ok: true };
     });
 
-    app.get('/api/burrow', async () => readBurrow(db, rounds, now()));
+    app.post('/api/remote/close', async () => {
+      const store = deps.browser.current();
+      await deps.browser.close();
+      // After the person signs in or passes a check, the store shows its new state at once.
+      if (claimer && store && (CLAIM_STORES as readonly string[]).includes(store) && !rounds.running()) {
+        void claimer.checkSession(store as ClaimStore);
+      }
+      return { ok: true };
+    });
+
+    app.get('/api/burrow', async () => readBurrow(db, rounds, now(), claimer));
 
     app.post('/api/rounds', async (_request, reply) => {
       const id = rounds.start('manual');

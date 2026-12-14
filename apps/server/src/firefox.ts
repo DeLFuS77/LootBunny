@@ -38,8 +38,13 @@ export interface FirefoxOptions {
   stopMs?: number;
 }
 
-export function firefoxArgs(profileDir: string, url: string): string[] {
-  return ['--no-remote', '--profile', profileDir, '--width', '1280', '--height', '800', url];
+/**
+ * Firefox's arguments. A control port is only given when LootBunny claims; signing in never has one.
+ * Firefox listens on it on the loopback interface only.
+ */
+export function firefoxArgs(profileDir: string, url: string, remotePort?: number): string[] {
+  const control = remotePort === undefined ? [] : ['--remote-debugging-port', String(remotePort)];
+  return ['--no-remote', '--profile', profileDir, '--width', '1280', '--height', '800', ...control, url];
 }
 
 function writePrefs(profileDir: string): void {
@@ -58,14 +63,14 @@ export function launchFirefox(
   request: LaunchRequest,
   options: FirefoxOptions = {},
 ): Promise<LaunchedBrowser> {
-  const { profileDir, url, onClosed } = request;
+  const { profileDir, url, onClosed, remotePort } = request;
   const spawn = options.spawn ?? (nodeSpawn as Spawn);
   const startupMs = options.startupMs ?? 2000;
   const stopMs = options.stopMs ?? 10_000;
 
   writePrefs(profileDir);
   clearStaleLock(profileDir);
-  const child = spawn('firefox-esr', firefoxArgs(profileDir, url), {
+  const child = spawn('firefox-esr', firefoxArgs(profileDir, url, remotePort), {
     env: { ...process.env },
     stdio: ['ignore', 'ignore', 'pipe'],
   });

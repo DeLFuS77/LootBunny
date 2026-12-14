@@ -383,6 +383,12 @@ input[type='range'] {
   gap: 6px 16px;
   align-items: center;
 }
+.store-row .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
 .store-row .seal {
   width: 46px;
   height: 46px;
@@ -751,6 +757,25 @@ input[type='range'] {
 }
 .game .price s {
   opacity: 0.8;
+}
+.game .why {
+  font-size: 13px;
+  color: var(--fur-2);
+}
+.mini-stores small b {
+  color: var(--fur);
+  font-weight: 600;
+}
+button.link {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+button.link.attention {
+  color: var(--attention);
 }
 .source {
   display: flex;

@@ -84,6 +84,22 @@ export const MIGRATIONS: string[] = [
     CHECK (last_check IN ('ok', 'changed', 'unreachable', 'needs_browser'));
   ALTER TABLE stores ADD COLUMN last_read_at INTEGER;
   `,
+  // 3: claiming. Each claim's round; a store's session kept apart from its reading.
+  // state stays what the panel shows: the session's state, unless the store cannot be read
+  // (state_reason 'reading'), which shows as an error until a good reading brings the session back.
+  `
+  ALTER TABLE claims ADD COLUMN run_id INTEGER REFERENCES runs (id);
+  CREATE INDEX claims_offer_at ON claims (offer_id, at);
+  ALTER TABLE stores ADD COLUMN state_reason TEXT;
+  UPDATE stores SET state_reason = 'reading' WHERE state = 'error';
+  ALTER TABLE stores ADD COLUMN session_state TEXT NOT NULL DEFAULT 'unknown'
+    CHECK (session_state IN ('ok', 'needs_you', 'error', 'unknown'));
+  ALTER TABLE stores ADD COLUMN session_reason TEXT;
+  ALTER TABLE stores ADD COLUMN session_since INTEGER;
+  ALTER TABLE stores ADD COLUMN session_checked_at INTEGER;
+  ALTER TABLE stores ADD COLUMN session_unknown_count INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE stores ADD COLUMN account_name TEXT;
+  `,
 ];
 
 /**

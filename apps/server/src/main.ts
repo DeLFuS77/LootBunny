@@ -31,6 +31,7 @@ const app = buildApp({
   db,
   config,
   browser,
+  claiming: true,
   webRoot: existsSync(join(webRoot, 'index.html')) ? webRoot : undefined,
 });
 

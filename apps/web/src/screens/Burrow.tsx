@@ -12,9 +12,69 @@ function ago(at: number, now: number, lang: 'en' | 'es', t: Translate): string {
 }
 
 const SEALS: Record<StoreId, string> = { epic: 'E', steam: 'S', gog: 'G', prime: 'P' };
+/** The stores LootBunny claims in so far. */
+const CLAIMING: ReadonlySet<StoreId> = new Set<StoreId>(['steam', 'gog']);
+
+interface CardStatus {
+  chip: { kind: 'ok' | 'unknown' | 'needs_you'; text: string } | null;
+  why: string | null;
+  /** Claimed: the price is what it was worth. */
+  was: boolean;
+}
+
+/** What a card says about its claim: from the last result, or from its store needing the person. */
+function cardStatus(offer: Offer, store: BurrowStore | undefined, min: number, t: Translate): CardStatus {
+  const name = STORE_NAMES[offer.store];
+  const claim = offer.claim ?? null;
+  if (claim?.result === 'claimed')
+    return { chip: { kind: 'ok', text: t('burrow.chip.claimed') }, why: null, was: true };
+  if (claim?.result === 'owned')
+    return { chip: { kind: 'unknown', text: t('burrow.chip.owned') }, why: null, was: false };
+  if (!CLAIMING.has(offer.store)) {
+    return { chip: null, why: offer.store === 'epic' ? t('burrow.why.later') : null, was: false };
+  }
+  const reason = store?.stateReason;
+  if (store?.state === 'needs_you' && (reason === 'signed_out' || reason === 'verification')) {
+    return {
+      chip: { kind: 'needs_you', text: t('burrow.chip.needs') },
+      why: t(`burrow.why.${reason}`, { store: name }),
+      was: false,
+    };
+  }
+  if (claim?.result === 'skipped') {
+    const why =
+      claim.reason === 'low_reviews'
+        ? t('burrow.why.low_reviews', { review: offer.reviewPercent ?? '?', min })
+        : claim.reason === 'bundle' || claim.reason === 'not_running'
+          ? t(`burrow.why.${claim.reason}`)
+          : null;
+    return { chip: { kind: 'unknown', text: t('burrow.chip.skipped') }, why, was: false };
+  }
+  if (claim?.result === 'failed') {
+    return {
+      chip: null,
+      why:
+        claim.reason === 'not_free'
+          ? t('burrow.why.notFree', { store: name })
+          : t('burrow.why.retry', { store: name }),
+      was: false,
+    };
+  }
+  return { chip: null, why: null, was: false };
+}
 const COVERS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'];
 
-function Card({ offer, index, now }: { offer: Offer; index: number; now: number }) {
+function Card({
+  offer,
+  index,
+  now,
+  status,
+}: {
+  offer: Offer;
+  index: number;
+  now: number;
+  status: CardStatus;
+}) {
   const { t, lang } = useI18n();
   const [broken, setBroken] = useState(false);
   const store = STORE_NAMES[offer.store];
@@ -41,17 +101,27 @@ function Card({ offer, index, now }: { offer: Offer; index: number; now: number 
         </div>
       )}
       {photo && <span className="name">{offer.title}</span>}
+      {status.chip && <span className={`badge ${status.chip.kind}`}>{status.chip.text}</span>}
       <span className="where">{where}</span>
+      {status.why && <span className="why">{status.why}</span>}
       {offer.price && (
         <span className="price">
-          {t('burrow.worth')} <s>{formatPrice(offer.price, lang)}</s>
+          {t(status.was ? 'burrow.worthWas' : 'burrow.worth')} <s>{formatPrice(offer.price, lang)}</s>
         </span>
       )}
     </li>
   );
 }
 
-function storeLine(store: BurrowStore, t: Translate, lang: 'en' | 'es', now: number) {
+interface StoreLine {
+  text: string;
+  muted: boolean;
+  error: boolean;
+  ok?: boolean;
+  action?: string;
+}
+
+function storeLine(store: BurrowStore, t: Translate, lang: 'en' | 'es', now: number): StoreLine {
   if (!store.enabled) return { text: t('stores.desc.disabled'), muted: true, error: false };
   if (store.lastCheck === 'needs_browser' || (store.id === 'prime' && store.lastCheck === null)) {
     return { text: t('burrow.browserOnly'), muted: true, error: false };
@@ -60,7 +130,38 @@ function storeLine(store: BurrowStore, t: Translate, lang: 'en' | 'es', now: num
     const time = formatTime(store.stateSince ?? store.lastCheckedAt ?? now, lang);
     return { text: t(`burrow.${store.lastCheck}`, { time }), muted: false, error: true };
   }
+  if (CLAIMING.has(store.id) && store.stateReason !== 'reading') {
+    const checkedAt = store.lastCheckedAt ?? store.sessionCheckedAt ?? null;
+    const reason = store.stateReason;
+    if (store.state === 'ok' && checkedAt !== null) {
+      const when = ago(checkedAt, now, lang, t);
+      return {
+        text: store.accountName
+          ? t('burrow.sessionAs', { name: store.accountName, ago: when })
+          : t('burrow.session', { ago: when }),
+        muted: false,
+        error: false,
+        ok: true,
+      };
+    }
+    if (store.state === 'needs_you' && (reason === 'signed_out' || reason === 'verification')) {
+      return {
+        text: t(`burrow.needs.${reason}`, { store: STORE_NAMES[store.id] }),
+        muted: false,
+        error: false,
+        action: t(reason === 'signed_out' ? 'burrow.signIn' : 'burrow.open'),
+      };
+    }
+    if (store.state === 'error') return { text: t('burrow.sessionError'), muted: false, error: true };
+  }
   if (store.lastCheckedAt === null) return { text: t('burrow.notChecked'), muted: true, error: false };
+  if (store.id === 'epic') {
+    return {
+      text: t('burrow.epicLater', { ago: ago(store.lastCheckedAt, now, lang, t) }),
+      muted: false,
+      error: false,
+    };
+  }
   return {
     text: t('burrow.checked', { ago: ago(store.lastCheckedAt, now, lang, t) }),
     muted: false,
@@ -68,15 +169,23 @@ function storeLine(store: BurrowStore, t: Translate, lang: 'en' | 'es', now: num
   };
 }
 
-function eventText(event: BurrowEvent, t: Translate): string {
+function eventText(event: BurrowEvent, t: Translate, lang: 'en' | 'es'): string {
   const store = event.store ? STORE_NAMES[event.store] : '';
   const data = event.data;
+  const title = String(data.title ?? '');
   switch (event.kind) {
     case 'round_finished': {
       const reason = data.reason === 'scheduled' ? 'scheduled' : 'manual';
       const found = Number(data.found ?? 0);
       const fresh = Number(data.new ?? 0);
+      const claimed = Number(data.claimed ?? 0);
       if (found === 0) return t(`event.roundEmpty.${reason}`);
+      if (claimed > 0) {
+        return t(`event.round.claimed.${reason}`, {
+          found: t(found === 1 ? 'event.games.one' : 'event.games.other', { n: found }),
+          claimed: t(claimed === 1 ? 'event.claimed.one' : 'event.claimed.other', { n: claimed }),
+        });
+      }
       return t(`event.round.${reason}`, {
         found: t(found === 1 ? 'event.games.one' : 'event.games.other', { n: found }),
         new: t(fresh === 0 ? 'event.new.zero' : fresh === 1 ? 'event.new.one' : 'event.new.other', {
@@ -92,6 +201,47 @@ function eventText(event: BurrowEvent, t: Translate): string {
       return t('event.recovered', { store });
     case 'round_failed':
       return t('event.roundFailed');
+    case 'claims_done': {
+      const titles = Array.isArray(data.titles) ? data.titles.map(String) : [];
+      return t(titles.length === 1 ? 'event.claimsDone.one' : 'event.claimsDone.other', {
+        titles: joinList(titles, lang),
+        store,
+      });
+    }
+    case 'claim_owned':
+      return t('event.owned', { title, store });
+    case 'claim_skipped':
+      if (data.reason === 'low_reviews') {
+        return t('event.skipped.low_reviews', {
+          title,
+          review: String(data.review ?? '?'),
+          min: String(data.min ?? '?'),
+        });
+      }
+      return t(data.reason === 'not_running' ? 'event.skipped.not_running' : 'event.skipped.bundle', {
+        title,
+        store,
+      });
+    case 'claim_failed': {
+      const known = ['unconfirmed', 'not_free', 'age_gate'];
+      const key = known.includes(String(data.reason)) ? String(data.reason) : 'other';
+      return t(`event.failed.${key}` as 'event.failed.other', { title, store });
+    }
+    case 'store_needs_you':
+      return t(data.reason === 'verification' ? 'event.needs.verification' : 'event.needs.signed_out', {
+        store,
+      });
+    case 'store_session_ok':
+      return t('event.sessionOk', { store });
+    case 'store_session_error': {
+      const known = ['timeout', 'session_unknown', 'browser_failed'];
+      const key = known.includes(String(data.reason)) ? String(data.reason) : 'other';
+      return t(`event.sessionError.${key}` as 'event.sessionError.other', { store });
+    }
+    case 'store_postponed':
+      return t('event.postponed', { store });
+    case 'store_signed_out':
+      return t('event.signedOut', { store });
     default:
       return event.kind;
   }
@@ -105,6 +255,37 @@ export function Burrow({ burrow, now, onStores }: { burrow: BurrowData; now: num
   }
 
   const offers = burrow.offers;
+  const min = burrow.steamMinReview ?? 0;
+  const storeOf = (id: StoreId) => burrow.stores.find((store) => store.id === id);
+  const claimedOffers = offers.filter((offer) => offer.claim?.result === 'claimed');
+  const claimed = claimedOffers.length;
+  const claimedIn = new Set(claimedOffers.map((offer) => offer.store));
+  const oneStore = claimedIn.size === 1 ? STORE_NAMES[[...claimedIn][0]!] : null;
+  const pending = (offer: Offer) => offer.claim?.result !== 'claimed' && offer.claim?.result !== 'owned';
+  const needing = burrow.stores.find(
+    (store) =>
+      store.enabled &&
+      CLAIMING.has(store.id) &&
+      store.state === 'needs_you' &&
+      (store.stateReason === 'signed_out' || store.stateReason === 'verification') &&
+      offers.some((offer) => offer.store === store.id && pending(offer)),
+  );
+  const lead = [
+    oneStore
+      ? t(claimed === 1 ? 'burrow.lead.claimedIn.one' : 'burrow.lead.claimedIn.other', {
+          n: claimed,
+          store: oneStore,
+        })
+      : t(claimed === 0 ? 'burrow.lead.claimed.zero' : 'burrow.lead.claimed.other', { n: claimed }),
+    needing
+      ? t(`burrow.lead.needs.${needing.stateReason as 'signed_out' | 'verification'}`, {
+          store: STORE_NAMES[needing.id],
+        })
+      : null,
+    offers.some((offer) => offer.store === 'epic') ? t('burrow.lead.later') : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
   const fromGamerPower = offers.some((offer) => offer.price?.source === 'gamerpower');
   const looked = burrow.stores
     .filter((store) => store.enabled && store.lastCheck === 'ok')
@@ -116,7 +297,7 @@ export function Burrow({ burrow, now, onStores }: { burrow: BurrowData; now: num
         {offers.length > 0 ? (
           <div>
             <h1>{t(offers.length === 1 ? 'burrow.free.one' : 'burrow.free.other', { n: offers.length })}</h1>
-            <p>{t(offers.length === 1 ? 'burrow.lead.one' : 'burrow.lead.other')}</p>
+            <p>{lead}</p>
           </div>
         ) : (
           <div>
@@ -138,7 +319,13 @@ export function Burrow({ burrow, now, onStores }: { burrow: BurrowData; now: num
         <>
           <ul className="shelf" aria-label={t('burrow.shelf')}>
             {offers.map((offer, index) => (
-              <Card key={offer.id} offer={offer} index={index} now={now} />
+              <Card
+                key={offer.id}
+                offer={offer}
+                index={index}
+                now={now}
+                status={cardStatus(offer, storeOf(offer.store), min, t)}
+              />
             ))}
           </ul>
           {fromGamerPower && (
@@ -173,7 +360,17 @@ export function Burrow({ burrow, now, onStores }: { burrow: BurrowData; now: num
                     {STORE_NAMES[store.id]}
                     <small className={line.muted ? 'muted' : undefined}>{line.text}</small>
                   </div>
-                  {line.error ? <span className="badge error">{t('stores.state.error')}</span> : <span />}
+                  {line.error ? (
+                    <span className="badge error">{t('stores.state.error')}</span>
+                  ) : line.action ? (
+                    <button className="link attention" onClick={onStores}>
+                      {line.action}
+                    </button>
+                  ) : line.ok ? (
+                    <span className="badge ok">{t('stores.state.ok')}</span>
+                  ) : (
+                    <span />
+                  )}
                 </li>
               );
             })}
@@ -188,7 +385,7 @@ export function Burrow({ burrow, now, onStores }: { burrow: BurrowData; now: num
               {burrow.events.map((event) => (
                 <li key={event.id}>
                   <time dateTime={new Date(event.at).toISOString()}>{formatWhen(event.at, now, lang)}</time>
-                  <span>{eventText(event, t)}</span>
+                  <span>{eventText(event, t, lang)}</span>
                 </li>
               ))}
             </ul>

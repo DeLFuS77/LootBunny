@@ -59,6 +59,12 @@ describe('firefoxArgs', () => {
     ]);
     expect(args.join(' ')).not.toMatch(/remote-debugging|marionette/);
   });
+
+  it('adds the control port, before the url, only when claiming', () => {
+    const args = firefoxArgs('/config/browser/steam', 'https://example.test/', 9411);
+    expect(args.slice(-3)).toEqual(['--remote-debugging-port', '9411', 'https://example.test/']);
+    expect(args.join(' ')).not.toMatch(/marionette|headless/);
+  });
 });
 
 describe('launchFirefox', () => {
@@ -75,6 +81,16 @@ describe('launchFirefox', () => {
     for (const [name, value] of Object.entries(FIREFOX_PREFS)) {
       expect(prefs).toContain(`user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});`);
     }
+  });
+
+  it('passes the control port on when one is asked for', async () => {
+    const profileDir = tempDir();
+    const fake = fakeSpawn();
+    await launchFirefox(
+      { profileDir, url: 'https://example.test/', remotePort: 9411, onClosed: () => {} },
+      { spawn: fake.spawn, ...quick },
+    );
+    expect(fake.calls[0]?.args).toEqual(firefoxArgs(profileDir, 'https://example.test/', 9411));
   });
 
   it('keeps no first-run pages, crash prompts or data reporting', () => {

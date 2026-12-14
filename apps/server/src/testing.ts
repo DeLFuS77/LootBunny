@@ -36,5 +36,10 @@ export function idleBrowser(): StoreBrowser {
     open: async () => {},
     close: async () => {},
     current: (): StoreId | null => null,
+    openForClaim: async () => {
+      throw new Error('No browser in this test.');
+    },
+    claiming: (): StoreId | null => null,
+    forget: () => {},
   };
 }

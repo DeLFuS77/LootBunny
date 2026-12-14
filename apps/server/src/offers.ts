@@ -23,7 +23,7 @@ const time = (date: Date | null) => (date ? date.getTime() : null);
 /**
  * Saves what one round read. A good reading updates its store's offers and marks them seen; a failed
  * one leaves them alone and puts the store in error, so a store that changed never reads as "nothing
- * free". The next good reading brings it back to unknown: its session is checked elsewhere.
+ * free". The next good reading brings back the store's session state, which only claims write.
  */
 export function saveReadings(db: Db, readings: StoreReading[], now: Date): { newOffers: number[] } {
   const at = now.getTime();
@@ -42,15 +42,17 @@ export function saveReadings(db: Db, readings: StoreReading[], now: Date): { new
       review_percent = coalesce(excluded.review_percent, review_percent),
       last_seen_at = excluded.last_seen_at
     RETURNING id`);
+  // A good reading only clears an error that came from reading: the store then shows its session again.
   const goodRead = db.prepare(`
     UPDATE stores SET last_checked_at = @at, last_check = 'ok', last_read_at = @at,
-      state = CASE WHEN state = 'error' THEN 'unknown' ELSE state END,
-      state_since = CASE WHEN state = 'error' THEN @at ELSE state_since END
+      state_since = CASE WHEN state_reason = 'reading' THEN coalesce(session_since, @at) ELSE state_since END,
+      state = CASE WHEN state_reason = 'reading' THEN session_state ELSE state END,
+      state_reason = CASE WHEN state_reason = 'reading' THEN session_reason ELSE state_reason END
     WHERE id = @store`);
   const failedRead = db.prepare(`
     UPDATE stores SET last_checked_at = @at, last_check = @status,
       state_since = CASE WHEN state = 'error' THEN state_since ELSE @at END,
-      state = 'error'
+      state = 'error', state_reason = 'reading'
     WHERE id = @store`);
   const browserOnly = db.prepare(
     "UPDATE stores SET last_checked_at = @at, last_check = 'needs_browser' WHERE id = @store",

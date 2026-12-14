@@ -27,7 +27,7 @@ describe('openDb', () => {
   it('creates the eight tables and sets the latest schema version', () => {
     const db = openDb(join(tempDir(), 'lootbunny.db'));
     expect(tableNames(db)).toEqual(TABLES);
-    expect(db.pragma('user_version', { simple: true })).toBe(2);
+    expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
     db.close();
   });
 
@@ -36,7 +36,7 @@ describe('openDb', () => {
     openDb(file).close();
     const db = openDb(file);
     expect(tableNames(db)).toEqual(TABLES);
-    expect(db.pragma('user_version', { simple: true })).toBe(2);
+    expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
     expect(db.prepare('SELECT count(*) AS n FROM stores').get()).toEqual({ n: STORE_IDS.length });
     db.close();
   });
@@ -88,11 +88,38 @@ describe('openDb', () => {
     old.close();
 
     const db = openDb(file);
-    expect(db.pragma('user_version', { simple: true })).toBe(2);
+    expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
     expect(db.prepare('SELECT title, first_seen_at, last_seen_at, review_percent FROM offers').all()).toEqual(
       [{ title: 'Game', first_seen_at: 5, last_seen_at: null, review_percent: null }],
     );
     expect(() => db.prepare("UPDATE stores SET last_check = 'fine' WHERE id = 'epic'").run()).toThrow(
+      /CHECK/,
+    );
+    db.close();
+  });
+
+  it('upgrades a version 2 database, marking a store that could not be read', () => {
+    const file = join(tempDir(), 'lootbunny.db');
+    const old = new Database(file);
+    old.exec(MIGRATIONS[0]!);
+    old.exec(MIGRATIONS[1]!);
+    old.pragma('user_version = 2');
+    old.prepare("INSERT INTO stores (id, state) VALUES ('epic', 'error'), ('gog', 'unknown')").run();
+    old.close();
+
+    const db = openDb(file);
+    expect(db.pragma('user_version', { simple: true })).toBe(3);
+    expect(
+      db
+        .prepare(
+          "SELECT id, state, state_reason, session_state FROM stores WHERE id IN ('epic', 'gog') ORDER BY id",
+        )
+        .all(),
+    ).toEqual([
+      { id: 'epic', state: 'error', state_reason: 'reading', session_state: 'unknown' },
+      { id: 'gog', state: 'unknown', state_reason: null, session_state: 'unknown' },
+    ]);
+    expect(() => db.prepare("UPDATE stores SET session_state = 'fine' WHERE id = 'epic'").run()).toThrow(
       /CHECK/,
     );
     db.close();

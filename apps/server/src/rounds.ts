@@ -32,6 +32,8 @@ export interface RoundsDeps {
   now: () => Date;
   log: { info(message: string): void; error(object: object, message: string): void };
   userAgent?: string;
+  /** Claims after discovery. Without it a round only discovers. */
+  claim?: (runId: number) => Promise<object>;
 }
 
 type Reason = 'scheduled' | 'manual';
@@ -136,11 +138,32 @@ export class Rounds {
         const row = title.get(offerId) as { store: StoreId; title: string };
         this.event('offer_new', row.store, { offerId, title: row.title });
       }
-      this.finish(id, Object.fromEntries(readings.map((reading) => [reading.store, summary(reading)])));
+    })();
+
+    // Claiming never fails the round: each store's trouble is told in its own state.
+    const claims: Record<string, object> = this.deps.claim
+      ? ((await this.deps.claim(id).catch((error: unknown) => {
+          this.deps.log.error({ err: error }, 'Claiming failed');
+          return {};
+        })) as Record<string, object>)
+      : {};
+
+    db.transaction(() => {
+      const results: Record<string, object> = Object.fromEntries(
+        readings.map((reading) => [reading.store, summary(reading)]),
+      );
+      for (const [store, claimed] of Object.entries(claims)) {
+        results[store] = { ...results[store], claims: claimed };
+      }
+      this.finish(id, results);
       this.event('round_finished', null, {
         reason,
         found: readings.reduce((sum, reading) => sum + reading.offers.length, 0),
         new: newOffers.length,
+        claimed: Object.values(claims).reduce(
+          (sum, store) => sum + Number((store as { claimed?: number }).claimed ?? 0),
+          0,
+        ),
         failed: failed.map((reading) => reading.store),
       });
     })();
