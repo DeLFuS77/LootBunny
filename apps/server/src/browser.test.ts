@@ -366,7 +366,7 @@ describe('store routes', () => {
 describe('LOGIN_URLS', () => {
   it('has the login page of each store', () => {
     expect(LOGIN_URLS).toEqual({
-      epic: 'https://www.epicgames.com/id/login',
+      epic: 'https://www.epicgames.com/id/login?redirectUrl=https%3A%2F%2Fstore.epicgames.com%2Fen-US%2F',
       steam: 'https://store.steampowered.com/login/',
       gog: 'https://www.gog.com/en',
       prime: 'https://gaming.amazon.com/home',

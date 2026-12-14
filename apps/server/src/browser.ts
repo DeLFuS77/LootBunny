@@ -28,7 +28,9 @@ export interface StoreBrowser {
 
 /** Where a person signs in to each store. */
 export const LOGIN_URLS: Record<StoreId, string> = {
-  epic: 'https://www.epicgames.com/id/login',
+  // Back to the store once signed in: the store starts its own session from the account's, and
+  // passes Cloudflare, while the browser is still a plain one.
+  epic: 'https://www.epicgames.com/id/login?redirectUrl=https%3A%2F%2Fstore.epicgames.com%2Fen-US%2F',
   steam: 'https://store.steampowered.com/login/',
   gog: 'https://www.gog.com/en',
   prime: 'https://gaming.amazon.com/home',
