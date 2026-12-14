@@ -1,0 +1,15 @@
+services:
+  lootbunny:
+    image: lootbunny:dev
+    container_name: lootbunny
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PUID: "99"
+      PGID: "100"
+      TZ: Europe/Madrid
+    volumes:
+      - ./data:/config
+    shm_size: 1gb
+    mem_limit: 3g

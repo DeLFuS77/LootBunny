@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+.git
+notas
+remaster-nas
+data
+docker/compose*.yml
+*.md
+!README.md
