@@ -25,6 +25,7 @@ import { readBurrow } from './burrow';
 import { registerRemote } from './remote';
 import type { Pace } from './claim/page';
 import { Claimer, CLAIM_STORES, type ClaimStore } from './claim/run';
+import { forgetSession } from './claim/state';
 import { Rounds } from './rounds';
 import { SettingsError, readSettings, writeSettings } from './settings';
 
@@ -271,6 +272,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           'The browser could not be opened. The log has the details.',
         );
       }
+      return { ok: true };
+    });
+
+    app.post('/api/stores/:id/logout', async (request, reply) => {
+      const { id } = request.params as { id: string };
+      if (!isStoreId(id)) return fail(reply, 404, 'unknown_store', 'There is no store with that name.');
+      if (rounds.running()) {
+        return fail(reply, 409, 'round_running', 'A round is running: try again when it ends.', {
+          running: true,
+        });
+      }
+      try {
+        deps.browser.forget(id);
+      } catch (error) {
+        if (error instanceof BrowserBusyError) {
+          return fail(reply, 409, 'browser_busy', error.message, { busy: error.store });
+        }
+        throw error;
+      }
+      forgetSession(db, id, now());
+      request.log.info(`Signed out of ${id}: its browser profile was deleted.`);
       return { ok: true };
     });
 

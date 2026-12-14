@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app';
@@ -251,7 +251,7 @@ describe('store routes', () => {
     });
     const cookies = { lb_session: cookieFrom(setup) };
     const post = (url: string) => app.inject({ method: 'POST', url, cookies });
-    return { app, db, fake, browser, cookies, post };
+    return { app, db, fake, browser, cookies, post, configDir };
   }
 
   it('need a session', async () => {
@@ -321,6 +321,36 @@ describe('store routes', () => {
     expect((await post('/api/remote/close')).statusCode).toBe(200);
     expect(browser.current()).toBeNull();
     expect((await post('/api/stores/steam/login')).statusCode).toBe(200);
+  });
+
+  it('forget a store session: its profile goes, and the store is unknown again', async () => {
+    const { app, cookies, post, db, configDir } = await harness();
+    await post('/api/stores/steam/login');
+    await post('/api/remote/close');
+    const profile = join(configDir, 'browser', 'steam');
+    writeFileSync(join(profile, 'cookies.sqlite'), 'session');
+    db.prepare(
+      `UPDATE stores SET state = 'ok', session_state = 'ok', account_name = 'BunnyTester',
+         session_checked_at = 5 WHERE id = 'steam'`,
+    ).run();
+    const response = await post('/api/stores/steam/logout');
+    expect(response.statusCode).toBe(200);
+    expect(existsSync(profile)).toBe(false);
+    const steam = (await app.inject({ method: 'GET', url: '/api/stores', cookies }))
+      .json()
+      .find((store: { id: string }) => store.id === 'steam');
+    expect(steam).toMatchObject({ state: 'unknown', accountName: null, sessionCheckedAt: null });
+    const event = db.prepare('SELECT kind, store FROM events ORDER BY id DESC LIMIT 1').get();
+    expect(event).toEqual({ kind: 'store_signed_out', store: 'steam' });
+  });
+
+  it('do not forget a session while that browser is open', async () => {
+    const { post, configDir } = await harness();
+    await post('/api/stores/steam/login');
+    const response = await post('/api/stores/steam/logout');
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ busy: 'steam' });
+    expect(existsSync(join(configDir, 'browser', 'steam'))).toBe(true);
   });
 
   it('answer 502 with a readable message when the browser cannot start', async () => {

@@ -240,6 +240,8 @@ function eventText(event: BurrowEvent, t: Translate, lang: 'en' | 'es'): string 
     }
     case 'store_postponed':
       return t('event.postponed', { store });
+    case 'store_signed_out':
+      return t('event.signedOut', { store });
     default:
       return event.kind;
   }

@@ -383,6 +383,12 @@ input[type='range'] {
   gap: 6px 16px;
   align-items: center;
 }
+.store-row .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
 .store-row .seal {
   width: 46px;
   height: 46px;

@@ -40,5 +40,6 @@ export function idleBrowser(): StoreBrowser {
       throw new Error('No browser in this test.');
     },
     claiming: (): StoreId | null => null,
+    forget: () => {},
   };
 }

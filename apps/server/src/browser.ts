@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { StoreId } from '@lootbunny/core';
 import {
@@ -22,6 +22,8 @@ export interface StoreBrowser {
   openForClaim(store: StoreId, url: string): Promise<ClaimSession>;
   /** The store a claim is using the browser for. */
   claiming(): StoreId | null;
+  /** Deletes the store's profile, and with it the session. Busy while any browser is open. */
+  forget(store: StoreId): void;
 }
 
 /** Where a person signs in to each store. */
@@ -172,6 +174,11 @@ export class BrowserManager implements StoreBrowser {
       release();
       throw error;
     }
+  }
+
+  forget(store: StoreId): void {
+    if (this.active) throw new BrowserBusyError(this.active.store);
+    rmSync(join(this.configDir, 'browser', store), { recursive: true, force: true });
   }
 
   async close(): Promise<void> {

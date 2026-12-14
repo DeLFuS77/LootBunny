@@ -157,6 +157,7 @@ export const api = {
   saveSettings: (patch: SettingsPatch) => request<Settings>('PUT', '/api/settings', patch),
   stores: () => request<StoreRow[]>('GET', '/api/stores'),
   openStore: (id: StoreId) => request<{ ok: true }>('POST', `/api/stores/${id}/login`),
+  logoutStore: (id: StoreId) => request<{ ok: true }>('POST', `/api/stores/${id}/logout`),
   closeRemote: () => request<{ ok: true }>('POST', '/api/remote/close'),
   burrow: () => request<Burrow>('GET', '/api/burrow'),
   startRound: () => request<{ id: number }>('POST', '/api/rounds'),

@@ -123,6 +123,7 @@ const en = {
   'event.sessionError.browser_failed': 'Firefox could not open for {store}. The log has the details.',
   'event.sessionError.other': '{store} did not answer as expected. I will try again next round.',
   'event.postponed': 'Not claiming in {store} this round: the remote screen is open.',
+  'event.signedOut': 'You signed out of {store}.',
 
   'round.left': 'until the next round, at {time}',
   'round.soon': 'any moment',
@@ -203,6 +204,11 @@ const en = {
     'The {store} page changed and I cannot claim there. I will try again next round.',
   'stores.desc.epicLater': 'Claiming in Epic comes in the next step. You can already sign in.',
   'stores.claiming': 'LootBunny is claiming in {store}. The buttons wait until it is done.',
+  'stores.logout': 'Sign out',
+  'stores.logoutYes': 'Yes, sign out',
+  'stores.logoutAsk':
+    "Sign out of {store}? The session is deleted from LootBunny's browser, and I will not claim there until you sign in again.",
+  'stores.logoutBusy': 'Not now: LootBunny is using the browser. Try again in a moment.',
 
   'remote.title': 'Sign in to {store}',
   'remote.connected': 'Connected',
@@ -349,6 +355,7 @@ const es: Record<Key, string> = {
     'Firefox no ha podido abrirse para {store}. El registro tiene los detalles.',
   'event.sessionError.other': '{store} no ha respondido como se espera. Lo reintento en la próxima ronda.',
   'event.postponed': 'No reclamo en {store} esta ronda: la pantalla remota está abierta.',
+  'event.signedOut': 'Has cerrado la sesión de {store}.',
 
   'round.left': 'para la próxima ronda, a las {time}',
   'round.soon': 'en un momento',
@@ -428,6 +435,11 @@ const es: Record<Key, string> = {
     'La página de {store} ha cambiado y no sé reclamar en ella. Lo reintento en la próxima ronda.',
   'stores.desc.epicLater': 'Reclamar en Epic llega en el siguiente paso. Ya puedes iniciar sesión.',
   'stores.claiming': 'LootBunny está reclamando en {store}. Los botones esperan a que termine.',
+  'stores.logout': 'Cerrar sesión',
+  'stores.logoutYes': 'Sí, cerrar sesión',
+  'stores.logoutAsk':
+    '¿Cerrar la sesión de {store}? Se borra del navegador de LootBunny y no reclamo ahí hasta que vuelvas a entrar.',
+  'stores.logoutBusy': 'Ahora no: LootBunny está usando el navegador. Prueba en un momento.',
 
   'remote.title': 'Inicia sesión en {store}',
   'remote.connected': 'Conectada',

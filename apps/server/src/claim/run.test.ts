@@ -46,6 +46,7 @@ function fakeBrowser(makePage: (store: StoreId) => StorePage | Error) {
     close: async () => {},
     current: () => state.personWindow,
     claiming: () => state.claiming,
+    forget: () => {},
     async openForClaim(store): Promise<ClaimSession> {
       state.opened.push(store);
       const made = makePage(store);

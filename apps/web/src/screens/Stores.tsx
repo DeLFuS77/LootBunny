@@ -45,6 +45,10 @@ export function Stores() {
   const [busy, setBusy] = useState<StoreId | null>(null);
   const [failed, setFailed] = useState(false);
   const [remote, setRemote] = useState<{ store: StoreId; ready: boolean } | null>(null);
+  const [asking, setAsking] = useState<StoreId | null>(null);
+  const [notNow, setNotNow] = useState(false);
+  /** After the remote screen closes, LootBunny looks at the session: watch until that ends. */
+  const [watchUntil, setWatchUntil] = useState(0);
 
   const load = useCallback(async () => {
     const list = await api.stores();
@@ -55,6 +59,40 @@ export function Stores() {
   useEffect(() => {
     load().catch(() => {});
   }, [load]);
+
+  useEffect(() => {
+    if (watchUntil === 0) return;
+    let seen = false;
+    const timer = setInterval(() => {
+      if (Date.now() > watchUntil) {
+        setWatchUntil(0);
+        return;
+      }
+      api
+        .stores()
+        .then((list) => {
+          setStores(list);
+          const checking = list.some((store) => store.claiming);
+          if (checking) seen = true;
+          else if (seen) setWatchUntil(0);
+        })
+        .catch(() => {});
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [watchUntil]);
+
+  const logout = async (store: StoreId) => {
+    setNotNow(false);
+    try {
+      await api.logoutStore(store);
+      setAsking(null);
+      await load();
+    } catch (failure) {
+      setAsking(null);
+      if (failure instanceof ApiError && failure.status === 409) setNotNow(true);
+      else if (failure instanceof ApiError && failure.status !== 401) setFailed(true);
+    }
+  };
 
   const open = async (store: StoreId) => {
     setFailed(false);
@@ -88,6 +126,7 @@ export function Stores() {
           setRemote(null);
           setBusy(null);
           load().catch(() => {});
+          setWatchUntil(Date.now() + 90_000);
         }}
       />
     );
@@ -115,6 +154,11 @@ export function Stores() {
           </button>
         </div>
       )}
+      {notNow && (
+        <div className="busy" role="status">
+          <span>{t('stores.logoutBusy')}</span>
+        </div>
+      )}
       {failed && (
         <div className="alert" role="alert">
           {t('stores.failed')}
@@ -138,12 +182,29 @@ export function Stores() {
                   <h2>
                     {name} <span className={`badge ${store.state}`}>{t(`stores.state.${store.state}`)}</span>
                   </h2>
-                  <p>{line.text}</p>
+                  <p>{asking === store.id ? t('stores.logoutAsk', { store: name }) : line.text}</p>
                 </div>
                 <div className="actions">
-                  {isOpen ? (
+                  {asking === store.id ? (
+                    <>
+                      <button className="primary" onClick={() => void logout(store.id)}>
+                        {t('stores.logoutYes')}
+                      </button>
+                      <button className="secondary" onClick={() => setAsking(null)}>
+                        {t('common.cancel')}
+                      </button>
+                    </>
+                  ) : isOpen ? (
                     <button className="primary" onClick={() => void open(store.id)}>
                       {t('stores.openScreen')}
+                    </button>
+                  ) : store.enabled && store.state === 'ok' ? (
+                    <button
+                      className="secondary"
+                      disabled={busy !== null || claiming !== null}
+                      onClick={() => setAsking(store.id)}
+                    >
+                      {t('stores.logout')}
                     </button>
                   ) : (
                     <button

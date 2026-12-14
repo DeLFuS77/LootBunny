@@ -361,6 +361,66 @@ describe('stores', () => {
     expect(screen.getByText(/I cannot tell whether your session is still active/)).toBeInTheDocument();
   });
 
+  it('signs out of a store after asking', async () => {
+    let state = 'ok';
+    const server = signedIn({
+      'GET /api/stores': () => ({
+        body: [
+          STORES[0],
+          { ...STORES[1], state, accountName: state === 'ok' ? 'BunnyTester' : null },
+          STORES[2],
+          STORES[3],
+        ],
+      }),
+      'POST /api/stores/steam/logout': () => {
+        state = 'unknown';
+        return { body: { ok: true } };
+      },
+    });
+    window.history.replaceState(null, '', '/stores');
+    render(<App />);
+    const steam = (await screen.findByRole('heading', { name: /Steam/ })).closest('article')!;
+    await userEvent.click(within(steam).getByRole('button', { name: 'Sign out' }));
+    expect(within(steam).getByText(/^Sign out of Steam\?/)).toBeInTheDocument();
+    expect(server.calls.some((call) => call.path === '/api/stores/steam/logout')).toBe(false);
+    await userEvent.click(within(steam).getByRole('button', { name: 'Cancel' }));
+    expect(within(steam).queryByText(/^Sign out of Steam\?/)).not.toBeInTheDocument();
+    await userEvent.click(within(steam).getByRole('button', { name: 'Sign out' }));
+    await userEvent.click(within(steam).getByRole('button', { name: 'Yes, sign out' }));
+    expect(await within(steam).findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(within(steam).getByRole('heading')).toHaveTextContent('Not checked');
+  });
+
+  it('keeps looking after the remote screen closes until the session check ends', async () => {
+    let reads = 0;
+    signedIn({
+      'POST /api/stores/steam/login': () => ({ body: { ok: true } }),
+      'POST /api/remote/close': () => ({ body: { ok: true } }),
+      'GET /api/stores': () => {
+        reads += 1;
+        // Before the screen: unknown. Right after closing: checking. Then: signed in.
+        const steam =
+          reads <= 2
+            ? { ...STORES[1], state: 'unknown' as const }
+            : reads === 3
+              ? { ...STORES[1], state: 'unknown' as const, claiming: true }
+              : {
+                  ...STORES[1],
+                  state: 'ok' as const,
+                  accountName: 'BunnyTester',
+                  sessionCheckedAt: Date.now(),
+                };
+        return { body: [STORES[0], steam, STORES[2], STORES[3]] };
+      },
+    });
+    window.history.replaceState(null, '', '/stores');
+    render(<App />);
+    const steam = (await screen.findByRole('heading', { name: /Steam/ })).closest('article')!;
+    await userEvent.click(within(steam).getByRole('button', { name: 'Sign in' }));
+    await userEvent.click(await screen.findByRole('button', { name: "I'm done" }));
+    expect(await screen.findByText(/^Signed in as BunnyTester/, {}, { timeout: 8000 })).toBeInTheDocument();
+  }, 12000);
+
   it('waits while LootBunny is claiming', async () => {
     signedIn({
       'GET /api/stores': () => ({
@@ -405,7 +465,7 @@ describe('stores', () => {
 
   it('names the store that holds the browser when it is busy', async () => {
     signedIn({
-      'POST /api/stores/steam/login': () => ({
+      'POST /api/stores/gog/login': () => ({
         status: 409,
         body: { error: 'browser_busy', message: 'The browser is in use by epic.', busy: 'epic' },
       }),
@@ -413,8 +473,8 @@ describe('stores', () => {
     window.history.replaceState(null, '', '/stores');
     render(<App />);
     const user = userEvent.setup();
-    const steam = (await screen.findByRole('heading', { name: /Steam/ })).closest('article') as HTMLElement;
-    await user.click(within(steam).getByRole('button', { name: 'Sign in' }));
+    const gog = (await screen.findByRole('heading', { name: /GOG/ })).closest('article') as HTMLElement;
+    await user.click(within(gog).getByRole('button', { name: 'Sign in' }));
     expect(
       await screen.findByText('The browser is open with Epic Games. Close it to open another store.'),
     ).toBeInTheDocument();

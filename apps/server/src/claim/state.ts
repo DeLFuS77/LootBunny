@@ -108,6 +108,31 @@ export function recordSession(db: Db, store: StoreId, signal: SessionSignal, now
   })();
 }
 
+/**
+ * The person signed out of a store from the panel: nothing is known about its session any more.
+ * A reading error stays on show until the store answers again.
+ */
+export function forgetSession(db: Db, store: StoreId, now: Date): void {
+  const at = now.getTime();
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE stores SET session_state = 'unknown', session_reason = NULL, session_since = @at,
+         session_checked_at = NULL, session_unknown_count = 0, account_name = NULL
+       WHERE id = @store`,
+    ).run({ at, store });
+    db.prepare(
+      `UPDATE stores SET state = 'unknown', state_reason = NULL, state_since = @at
+       WHERE id = @store AND coalesce(state_reason, '') <> 'reading'`,
+    ).run({ at, store });
+    db.prepare('INSERT INTO events (at, kind, store, data) VALUES (?, ?, ?, ?)').run(
+      at,
+      'store_signed_out',
+      store,
+      '{}',
+    );
+  })();
+}
+
 /** When the session was last looked at, to keep the daily look to one a day. */
 export function sessionCheckedAt(db: Db, store: StoreId): Date | null {
   const row = db.prepare('SELECT session_checked_at AS at FROM stores WHERE id = ?').get(store) as {
