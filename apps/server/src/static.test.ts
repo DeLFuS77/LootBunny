@@ -12,6 +12,7 @@ function harness(withPanel: boolean) {
   writeFileSync(join(webRoot, 'index.html'), '<!doctype html><title>LootBunny</title>');
   writeFileSync(join(webRoot, 'assets', 'app.js'), 'console.log(1)');
   return buildApp({
+    autoRounds: false,
     db: openDb(join(dir, 'lootbunny.db')),
     config: { configDir: dir, port: 0, vncHost: '127.0.0.1', vncPort: 1 },
     browser: idleBrowser(),

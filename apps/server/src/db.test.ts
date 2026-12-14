@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import { STORE_IDS } from '@lootbunny/core';
 import { describe, expect, it } from 'vitest';
-import { openDb } from './db';
+import Database from 'better-sqlite3';
+import { MIGRATIONS, openDb } from './db';
 import { tempDir } from './testing';
 
 const TABLES = [
@@ -23,10 +24,10 @@ function tableNames(db: ReturnType<typeof openDb>): string[] {
 }
 
 describe('openDb', () => {
-  it('creates the eight tables and sets the schema version', () => {
+  it('creates the eight tables and sets the latest schema version', () => {
     const db = openDb(join(tempDir(), 'lootbunny.db'));
     expect(tableNames(db)).toEqual(TABLES);
-    expect(db.pragma('user_version', { simple: true })).toBe(1);
+    expect(db.pragma('user_version', { simple: true })).toBe(2);
     db.close();
   });
 
@@ -35,7 +36,7 @@ describe('openDb', () => {
     openDb(file).close();
     const db = openDb(file);
     expect(tableNames(db)).toEqual(TABLES);
-    expect(db.pragma('user_version', { simple: true })).toBe(1);
+    expect(db.pragma('user_version', { simple: true })).toBe(2);
     expect(db.prepare('SELECT count(*) AS n FROM stores').get()).toEqual({ n: STORE_IDS.length });
     db.close();
   });
@@ -71,5 +72,29 @@ describe('openDb', () => {
     db.pragma('user_version = 99');
     db.close();
     expect(() => openDb(file)).toThrow(/newer version/);
+  });
+
+  it('upgrades a version 1 database without losing its rows', () => {
+    const file = join(tempDir(), 'lootbunny.db');
+    const old = new Database(file);
+    old.exec(MIGRATIONS[0]!);
+    old.pragma('user_version = 1');
+    old.prepare("INSERT INTO stores (id) VALUES ('epic')").run();
+    old
+      .prepare(
+        "INSERT INTO offers (store, store_offer_id, title, first_seen_at) VALUES ('epic', 'abc', 'Game', 5)",
+      )
+      .run();
+    old.close();
+
+    const db = openDb(file);
+    expect(db.pragma('user_version', { simple: true })).toBe(2);
+    expect(db.prepare('SELECT title, first_seen_at, last_seen_at, review_percent FROM offers').all()).toEqual(
+      [{ title: 'Game', first_seen_at: 5, last_seen_at: null, review_percent: null }],
+    );
+    expect(() => db.prepare("UPDATE stores SET last_check = 'fine' WHERE id = 'epic'").run()).toThrow(
+      /CHECK/,
+    );
+    db.close();
   });
 });

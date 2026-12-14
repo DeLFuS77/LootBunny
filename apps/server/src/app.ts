@@ -21,7 +21,9 @@ import { STORE_IDS, isStoreId } from '@lootbunny/core';
 import { BrowserBusyError, LOGIN_URLS, type StoreBrowser } from './browser';
 import type { Config } from './config';
 import type { Db } from './db';
+import { readBurrow } from './burrow';
 import { registerRemote } from './remote';
+import { Rounds } from './rounds';
 import { SettingsError, readSettings, writeSettings } from './settings';
 
 export interface AppDeps {
@@ -35,7 +37,14 @@ export interface AppDeps {
   remoteRecheckMs?: number;
   /** Folder with the built panel. Without it, only the API is served. */
   webRoot?: string;
+  /** How discovery reaches the stores. Tests pass saved answers. */
+  discoveryFetch?: typeof fetch;
+  /** Whether rounds run on the schedule (and a first one at start). On unless a test turns it off. */
+  autoRounds?: boolean;
 }
+
+/** How LootBunny names itself to the stores. */
+const USER_AGENT = 'LootBunny/0.1';
 
 /** Routes anyone can call. Everything else under /api needs a session. */
 const OPEN_ROUTES = new Set([
@@ -74,6 +83,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   const sessionDays = () => readSettings(db).sessionDays;
+
+  const rounds = new Rounds({
+    db,
+    fetch: deps.discoveryFetch ?? fetch,
+    now,
+    log: {
+      info: (message) => app.log.info(message),
+      error: (object, message) => app.log.error(object, message),
+    },
+    userAgent: USER_AGENT,
+  });
 
   const startSession = (reply: FastifyReply) => {
     const session = createSession(db, now(), sessionDays());
@@ -221,11 +241,23 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return { ok: true };
     });
 
+    app.get('/api/burrow', async () => readBurrow(db, rounds, now()));
+
+    app.post('/api/rounds', async (_request, reply) => {
+      const id = rounds.start('manual');
+      if (id === null) {
+        return fail(reply, 409, 'round_running', 'A round is already running.', { running: true });
+      }
+      return reply.code(202).send({ id });
+    });
+
     app.get('/api/settings', async () => readSettings(db));
 
     app.put('/api/settings', async (request, reply) => {
       try {
-        return writeSettings(db, request.body);
+        const saved = writeSettings(db, request.body);
+        rounds.reschedule();
+        return saved;
       } catch (error) {
         if (error instanceof SettingsError) {
           return fail(reply, 400, 'invalid_settings', error.message, { field: error.field });
@@ -237,6 +269,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.addHook('onReady', async () => {
     if (!hasPassword(db)) app.log.warn('Panel has no password yet: open it and create one.');
+    if (deps.autoRounds !== false) rounds.begin();
+  });
+
+  app.addHook('onClose', async () => {
+    await rounds.stop();
   });
 
   return app;

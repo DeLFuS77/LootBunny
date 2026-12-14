@@ -44,6 +44,7 @@ async function harness(vncPort: number) {
   const db = openDb(join(dir, 'lootbunny.db'));
   const clock = { now: new Date('2026-12-14T12:00:00Z') };
   const app = buildApp({
+    autoRounds: false,
     db,
     config: { configDir: dir, port: 0, vncHost: '127.0.0.1', vncPort },
     browser: idleBrowser(),

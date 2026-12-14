@@ -127,6 +127,7 @@ describe('store routes', () => {
     const fake = fakeLauncher();
     const browser = new BrowserManager({ configDir, launch: fake.launch });
     const app = buildApp({
+      autoRounds: false,
       db,
       config: { configDir, port: 0, vncHost: '127.0.0.1', vncPort: 1 },
       browser,
