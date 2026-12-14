@@ -57,6 +57,7 @@ class TimedOut extends Error {}
  */
 export class Claimer {
   private busyWith: ClaimStore | null = null;
+  private busyTitle: string | null = null;
   private readonly pace: Pace;
   private readonly timeoutMs: number;
 
@@ -65,9 +66,9 @@ export class Claimer {
     this.timeoutMs = deps.storeTimeoutMs ?? 4 * 60_000;
   }
 
-  /** The store being claimed in or looked at right now. */
-  active(): ClaimStore | null {
-    return this.busyWith;
+  /** The store being claimed in or looked at right now, and the game, when it is a claim. */
+  active(): { store: ClaimStore; title: string | null } | null {
+    return this.busyWith ? { store: this.busyWith, title: this.busyTitle } : null;
   }
 
   /** The claim part of a round. Never throws: a store that fails is told in its state. */
@@ -142,6 +143,7 @@ export class Claimer {
         let session: SessionSignal | null = null;
         for (const [index, offer] of toClaim.slice(0, GAMES_PER_ROUND).entries()) {
           if (index > 0) await this.pace.between();
+          this.busyTitle = offer.title;
           const claim = await ADAPTERS[store].claim(page, offer, this.pace, this.deps.now());
           if (!stillOn()) return;
           session = claim.session.state === 'unknown' && session ? session : claim.session;
@@ -210,6 +212,7 @@ export class Claimer {
       clearTimeout(timer);
       await (session as ClaimSession | null)?.close().catch(() => {});
       this.busyWith = null;
+      this.busyTitle = null;
     }
   }
 

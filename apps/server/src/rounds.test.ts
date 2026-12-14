@@ -146,7 +146,7 @@ describe('rounds over the API', () => {
       'round_finished',
       'offer_new',
     ]);
-    expect(burrow.events[0].data).toEqual({ reason: 'manual', found: 1, new: 1, failed: [] });
+    expect(burrow.events[0].data).toEqual({ reason: 'manual', found: 1, new: 1, claimed: 0, failed: [] });
   });
 
   it('does not start a second round while one is running', async () => {

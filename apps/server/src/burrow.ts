@@ -2,6 +2,7 @@ import { STORE_IDS, type StoreId } from '@lootbunny/core';
 import { lastClaims, type LastClaim } from './claim/claims';
 import type { Claimer } from './claim/run';
 import type { Db } from './db';
+import { readSettings } from './settings';
 import { currentOffers, type OfferRow } from './offers';
 import type { Rounds } from './rounds';
 
@@ -39,8 +40,10 @@ export interface Burrow {
   nextRunAt: number;
   lastRunAt: number | null;
   running: boolean;
-  /** The store a claim is working in right now. */
-  claiming: StoreId | null;
+  /** The store a claim is working in right now, and the game when it is one. */
+  claiming: { store: StoreId; title: string | null } | null;
+  /** The minimum Steam review score from Settings, to explain a skipped game. */
+  steamMinReview: number;
 }
 
 /** Everything the Burrow view shows, in one answer. Add-ons are not shown: they are never claimed yet. */
@@ -90,6 +93,7 @@ export function readBurrow(db: Db, rounds: Rounds, now: Date, claimer: Claimer |
     lastRunAt: rounds.lastStartedAt()?.getTime() ?? null,
     running: rounds.running(),
     claiming: claimer?.active() ?? null,
+    steamMinReview: readSettings(db).steamMinReview,
   };
 }
 

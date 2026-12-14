@@ -223,15 +223,34 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     registerRemote(app, { db, config: deps.config, now, recheckMs: deps.remoteRecheckMs });
 
     app.get('/api/stores', async () => {
-      const rows = db.prepare('SELECT id, enabled, state FROM stores').all() as Array<{
+      const rows = db
+        .prepare(
+          'SELECT id, enabled, state, state_reason, state_since, account_name, session_checked_at FROM stores',
+        )
+        .all() as Array<{
         id: string;
         enabled: number;
         state: string;
+        state_reason: string | null;
+        state_since: number | null;
+        account_name: string | null;
+        session_checked_at: number | null;
       }>;
       const open = deps.browser.current();
+      const claiming = deps.browser.claiming();
       return STORE_IDS.map((id) => {
         const row = rows.find((entry) => entry.id === id);
-        return { id, enabled: row?.enabled === 1, state: row?.state ?? 'unknown', browserOpen: open === id };
+        return {
+          id,
+          enabled: row?.enabled === 1,
+          state: row?.state ?? 'unknown',
+          stateReason: row?.state_reason ?? null,
+          stateSince: row?.state_since ?? null,
+          accountName: row?.account_name ?? null,
+          sessionCheckedAt: row?.session_checked_at ?? null,
+          browserOpen: open === id,
+          claiming: claiming === id,
+        };
       });
     });
 

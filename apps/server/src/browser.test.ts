@@ -264,12 +264,25 @@ describe('store routes', () => {
   it('list the four stores with their state', async () => {
     const { app, cookies, db } = await harness();
     db.prepare("UPDATE stores SET enabled = 0, state = 'needs_you' WHERE id = 'prime'").run();
+    db.prepare(
+      "UPDATE stores SET state = 'ok', account_name = 'BunnyTester', session_checked_at = 5 WHERE id = 'steam'",
+    ).run();
     const response = await app.inject({ method: 'GET', url: '/api/stores', cookies });
+    const none = { stateReason: null, stateSince: null, accountName: null, sessionCheckedAt: null };
+    const closed = { browserOpen: false, claiming: false };
     expect(response.json()).toEqual([
-      { id: 'epic', enabled: true, state: 'unknown', browserOpen: false },
-      { id: 'steam', enabled: true, state: 'unknown', browserOpen: false },
-      { id: 'gog', enabled: true, state: 'unknown', browserOpen: false },
-      { id: 'prime', enabled: false, state: 'needs_you', browserOpen: false },
+      { id: 'epic', enabled: true, state: 'unknown', ...none, ...closed },
+      {
+        id: 'steam',
+        enabled: true,
+        state: 'ok',
+        ...none,
+        accountName: 'BunnyTester',
+        sessionCheckedAt: 5,
+        ...closed,
+      },
+      { id: 'gog', enabled: true, state: 'unknown', ...none, ...closed },
+      { id: 'prime', enabled: false, state: 'needs_you', ...none, ...closed },
     ]);
   });
 

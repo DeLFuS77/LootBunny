@@ -160,6 +160,10 @@ export class Rounds {
         reason,
         found: readings.reduce((sum, reading) => sum + reading.offers.length, 0),
         new: newOffers.length,
+        claimed: Object.values(claims).reduce(
+          (sum, store) => sum + Number((store as { claimed?: number }).claimed ?? 0),
+          0,
+        ),
         failed: failed.map((reading) => reading.store),
       });
     })();

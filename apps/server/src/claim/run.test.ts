@@ -107,9 +107,15 @@ const lookedRecently = (db: Db) =>
 
 describe('Claimer', () => {
   it('claims a free game, keeps its round, closes Firefox and tells it once', async () => {
+    let during: unknown = null;
     const tab = new FakePage(
       { 'https://store.steampowered.com/app/1/': [{ html: free }, { html: owned }] },
-      { sendFreeLicense: () => 'sent' },
+      {
+        sendFreeLicense: () => {
+          during = claimer.active();
+          return 'sent';
+        },
+      },
     );
     const { db, claimer, fake } = setup([steamOffer('1')], () => tab);
     const run = db.prepare('INSERT INTO runs (started_at, reason) VALUES (?, ?)').run(t0.getTime(), 'manual');
@@ -125,6 +131,7 @@ describe('Claimer', () => {
       { kind: 'claims_done', store: 'steam', data: { titles: ['Game 1'] } },
     ]);
     expect(claimer.active()).toBeNull();
+    expect(during).toEqual({ store: 'steam', title: 'Game 1' });
   });
 
   it('does not open Firefox when nothing is pending and the session was looked at today', async () => {
