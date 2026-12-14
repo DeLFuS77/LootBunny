@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 export type Db = Database.Database;
 
 /** One entry per schema version, applied in order. Never edit a published entry: add a new one. */
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `
   CREATE TABLE settings (
     key   TEXT PRIMARY KEY,
@@ -74,6 +74,15 @@ const MIGRATIONS: string[] = [
     data   TEXT NOT NULL DEFAULT '{}'
   );
   CREATE INDEX events_at ON events (at);
+  `,
+  // 2: discovery. When each offer was last seen, and each store's last reading.
+  `
+  ALTER TABLE offers ADD COLUMN last_seen_at INTEGER;
+  ALTER TABLE offers ADD COLUMN review_percent INTEGER;
+  ALTER TABLE stores ADD COLUMN last_checked_at INTEGER;
+  ALTER TABLE stores ADD COLUMN last_check TEXT
+    CHECK (last_check IN ('ok', 'changed', 'unreachable', 'needs_browser'));
+  ALTER TABLE stores ADD COLUMN last_read_at INTEGER;
   `,
 ];
 
