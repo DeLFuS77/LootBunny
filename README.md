@@ -1,12 +1,32 @@
 # LootBunny
 
-Self-hosted claimer for paid games that stores give away for a limited time
-(Epic Games, Steam, GOG and Prime Gaming), with a web panel to see what
-happened and change every setting.
+Self-hosted claimer for the paid games that stores give away for a limited
+time, with a web panel to see what happened and change every setting.
 
-Status: early skeleton. The container starts, asks you to create a panel
-password, and lets you sign in to each store through a remote screen built into
-the panel. Discovery and claiming are not implemented yet.
+LootBunny runs in one Docker container. Every few hours it looks for free
+games, claims them in the stores you signed in to, and tells you in the panel
+what it did and why.
+
+## What it does
+
+- **Epic Games Store:** claims the weekly free games through Epic's own
+  checkout. It places an order only when the total is zero.
+- **Steam:** claims paid games that are free for a limited time, above the
+  review score you choose.
+- **GOG:** claims the giveaway on GOG's front page.
+- **Prime Gaming:** listed, not claimed yet.
+
+You sign in to each store once, through a remote screen inside the panel. Your
+store passwords never reach LootBunny: you type them in the store's own page,
+and only the browser session is kept.
+
+LootBunny never solves a captcha. When a store asks for one, the panel tells
+you and shows you the screen, so you can solve it yourself.
+
+## Status
+
+Early. Epic support is new and still being tested with real weekly games.
+Not done yet: claiming in Prime Gaming, notifications and statistics.
 
 ## Run it
 
@@ -17,7 +37,11 @@ docker compose -f docker/compose.example.yml up -d
 
 Open http://localhost:8080 and create the panel password.
 
-Everything LootBunny stores lives in the folder mounted at `/config`.
+Everything LootBunny stores lives in the folder mounted at `/config`: the
+database, the store browser profiles and the key that encrypts saved secrets.
+The browser needs a shared memory of 1 GB (`shm_size`), as in the example.
+
+An Unraid template is planned.
 
 ## Development
 
@@ -29,12 +53,12 @@ npm run typecheck
 
 Requires Node 22 or newer.
 
-## What it will never do
+## Credits
 
-- Solve captchas for you. It tells you, and you solve them on the remote screen.
-- Store or ask for store passwords or two-factor secrets.
-- Confirm an order whose total is not zero.
+Parts of the Epic and GOG store logic derive from
+[Free Game Claimer](https://github.com/spin311/epic-free-games-claim) by
+spin311, under GPL-3.0. See NOTICE.
 
 ## License
 
-GPL-3.0. See `LICENSE` and `NOTICE`.
+GPL-3.0. See LICENSE.
