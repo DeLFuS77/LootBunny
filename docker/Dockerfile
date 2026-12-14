@@ -26,23 +26,20 @@ RUN npm ci --omit=dev --workspace @lootbunny/server
 # ---- Runtime ----
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     LOOTBUNNY_CONFIG=/config \
     PORT=8080 \
     DISPLAY=:1 \
     PUID=99 \
     PGID=100
+# Firefox ESR from Debian: a regular browser build, which the stores let people sign in with.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends xvfb x11vnc tini iproute2 ca-certificates \
+ && apt-get install -y --no-install-recommends xvfb x11vnc tini iproute2 ca-certificates firefox-esr \
       fonts-liberation fonts-dejavu-core fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 WORKDIR /app
 COPY --from=deps /app/package.json ./
 COPY --from=deps /app/node_modules node_modules
-# The browser comes from the same Playwright version the server uses.
-RUN node node_modules/playwright/cli.js install --with-deps chromium \
- && rm -rf /var/lib/apt/lists/* /root/.npm
 COPY --from=build /src/apps/server/dist apps/server/dist
 COPY --from=build /src/apps/web/dist apps/web/dist
 COPY LICENSE NOTICE ./

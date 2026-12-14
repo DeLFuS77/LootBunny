@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { StoreId } from '@lootbunny/core';
+import { firefoxLauncher } from './firefox';
 
 /** What the web layer needs from the browser: one store at a time. */
 export interface StoreBrowser {
@@ -28,7 +29,7 @@ export interface LaunchedBrowser {
   close(): Promise<void>;
 }
 
-/** Starts a browser window. Tests replace it; the real one drives Chromium with Playwright. */
+/** Starts a browser window. Tests replace it; the real one is a plain Firefox (see firefox.ts). */
 export type Launcher = (request: LaunchRequest) => Promise<LaunchedBrowser>;
 
 export class BrowserBusyError extends Error {
@@ -39,27 +40,9 @@ export class BrowserBusyError extends Error {
 }
 
 /**
- * A visible Chromium window on the container's virtual screen, with a persistent profile, so
- * the store session a person starts by hand survives restarts. No passwords pass through here.
+ * One store browser at a time, each store with its own persistent profile, so the session a
+ * person starts by hand survives restarts. No passwords pass through here.
  */
-export const launchChromium: Launcher = async ({ profileDir, url, onClosed }) => {
-  const { chromium } = await import('playwright');
-  const context = await chromium.launchPersistentContext(profileDir, {
-    headless: false,
-    viewport: null,
-    args: ['--window-position=0,0', '--window-size=1280,800', '--no-first-run', '--no-default-browser-check'],
-  });
-  context.on('close', onClosed);
-  try {
-    const page = context.pages()[0] ?? (await context.newPage());
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-  } catch (error) {
-    await context.close().catch(() => {});
-    throw error;
-  }
-  return { close: () => context.close() };
-};
-
 export class BrowserManager implements StoreBrowser {
   private readonly configDir: string;
   private readonly launch: Launcher;
@@ -68,7 +51,7 @@ export class BrowserManager implements StoreBrowser {
 
   constructor(opts: { configDir: string; launch?: Launcher }) {
     this.configDir = opts.configDir;
-    this.launch = opts.launch ?? launchChromium;
+    this.launch = opts.launch ?? firefoxLauncher;
   }
 
   current(): StoreId | null {
