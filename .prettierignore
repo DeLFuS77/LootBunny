@@ -2,3 +2,4 @@ LICENSE
 package-lock.json
 dist
 *.md
+apps/server/src/claim/fixtures
