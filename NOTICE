@@ -1,0 +1,15 @@
+LootBunny
+Copyright (C) 2026 DeLFuS77
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, version 3. See LICENSE for the full text.
+
+Third-party origins
+-------------------
+
+Parts of LootBunny's store discovery, session detection and Epic Games checkout
+flow are planned to derive from "Free Game Claimer" by spin311
+(https://github.com/spin311/epic-free-games-claim), licensed under GPL-3.0.
+Files derived from that project will carry a header naming it. No file in the
+current tree contains code copied from it yet.
