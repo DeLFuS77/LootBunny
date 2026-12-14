@@ -19,3 +19,13 @@ export function parseMoney(text: string): { amount: number; currency: string } |
   if (!/^\d+$/.test(whole)) return null;
   return { amount: Number(whole) * 100 + (decimal ? Number(decimal[1]) : 0), currency };
 }
+
+const EURO_COUNTRIES = new Set(
+  'AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK AD MC SM VA ME XK'.split(' '),
+);
+const OTHER_CURRENCIES: Record<string, string> = { GB: 'GBP', US: 'USD', CH: 'CHF', PL: 'PLN', SE: 'SEK' };
+
+/** The currency a store charges in a country, where it is known; null leaves the store to decide. */
+export function currencyFor(country: string): string | null {
+  return EURO_COUNTRIES.has(country) ? 'EUR' : (OTHER_CURRENCIES[country] ?? null);
+}
