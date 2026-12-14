@@ -30,6 +30,8 @@ export interface StoreRow {
   browserOpen: boolean;
   /** LootBunny is claiming in this store right now. */
   claiming: boolean;
+  /** A captcha in the claim waits for the person: for which game, and until when. */
+  captcha?: { title: string | null; until: number } | null;
 }
 
 export interface Price {
@@ -93,8 +95,8 @@ export interface Burrow {
   nextRunAt: number;
   lastRunAt: number | null;
   running: boolean;
-  /** The store LootBunny is claiming in right now, and the game. */
-  claiming?: { store: StoreId; title: string | null } | null;
+  /** The store LootBunny is claiming in right now, the game, and until when a captcha waits. */
+  claiming?: { store: StoreId; title: string | null; captchaUntil?: number | null } | null;
   steamMinReview?: number;
 }
 

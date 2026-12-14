@@ -32,8 +32,11 @@ ENV NODE_ENV=production \
     PUID=99 \
     PGID=100
 # Firefox ESR from Debian: a regular browser build, which the stores let people sign in with.
+# A small window manager keeps the keyboard focus on Firefox: without one the focus follows the
+# pointer, and Firefox closes its right-click menu as soon as the pointer moves onto it.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends xvfb x11vnc tini iproute2 ca-certificates firefox-esr \
+      matchbox-window-manager \
       fonts-liberation fonts-dejavu-core fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix

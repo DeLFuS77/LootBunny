@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { StorePage } from './driver';
 
 /** A saved page from this folder's fixtures. */
-export const page = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+export const page = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
 
 type Screen = { url?: string; html: string };
 type Handler = (...args: never[]) => unknown;
@@ -13,6 +14,8 @@ type Handler = (...args: never[]) => unknown;
  */
 export class FakePage implements StorePage {
   visits: string[] = [];
+  /** How many times press() clicked something. */
+  presses = 0;
   calls: Array<{ name: string; args: unknown[] }> = [];
   private here: Screen = { url: 'about:blank', html: '' };
   private shown = new Map<string, number>();
@@ -44,6 +47,14 @@ export class FakePage implements StorePage {
 
   async html(): Promise<string> {
     return this.here.html;
+  }
+
+  /** Answers from a "press" handler when there is one, else clicks as if something were marked. */
+  async press(): Promise<boolean> {
+    const handler = this.handlers.press as (() => boolean | Promise<boolean>) | undefined;
+    const pressed = handler ? await handler() : true;
+    if (pressed) this.presses += 1;
+    return pressed;
   }
 
   async evaluate<T, A extends unknown[]>(fn: (...args: A) => T | Promise<T>, ...args: A): Promise<T> {

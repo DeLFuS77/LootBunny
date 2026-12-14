@@ -423,6 +423,17 @@ input[type='range'] {
   margin-bottom: 16px;
   font-weight: 600;
 }
+.busy.captcha {
+  background: rgba(255, 200, 87, 0.16);
+}
+.busy.captcha small {
+  display: block;
+  font-weight: 400;
+  color: var(--fur-2);
+}
+.round.captcha strong {
+  color: var(--attention);
+}
 .busy button {
   margin-left: auto;
 }

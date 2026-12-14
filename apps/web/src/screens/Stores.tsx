@@ -13,6 +13,8 @@ function describe(store: StoreRow, t: Translate, lang: 'en' | 'es', now: number)
   const reason = store.stateReason;
   const since = formatTime(store.stateSince ?? now, lang);
   if (!store.enabled) return { text: t('stores.desc.disabled'), check: false };
+  if (store.captcha)
+    return { text: t('stores.desc.captcha', { title: store.captcha.title ?? '' }), check: false };
   if (store.state === 'needs_you' && reason === 'signed_out') {
     return { text: t('stores.desc.signed_out', { store: name, time: since }), check: false };
   }
@@ -33,8 +35,6 @@ function describe(store: StoreRow, t: Translate, lang: 'en' | 'es', now: number)
       check: false,
     };
   }
-  if (store.state === 'unknown' && store.id === 'epic')
-    return { text: t('stores.desc.epicLater'), check: false };
   return { text: t(`stores.desc.${store.state}`), check: false };
 }
 
@@ -44,7 +44,8 @@ export function Stores() {
   const [stores, setStores] = useState<StoreRow[] | null>(null);
   const [busy, setBusy] = useState<StoreId | null>(null);
   const [failed, setFailed] = useState(false);
-  const [remote, setRemote] = useState<{ store: StoreId; ready: boolean } | null>(null);
+  /** The remote screen: the person's own window, or a look at a claim's captcha ("watch"). */
+  const [remote, setRemote] = useState<{ store: StoreId; ready: boolean; watch?: boolean } | null>(null);
   const [asking, setAsking] = useState<StoreId | null>(null);
   const [notNow, setNotNow] = useState(false);
   /** After the remote screen closes, LootBunny looks at the session: watch until that ends. */
@@ -116,6 +117,32 @@ export function Stores() {
   };
 
   const claiming = stores?.find((store) => store.claiming)?.id ?? null;
+  const waiting = stores?.find((store) => store.captcha) ?? null;
+
+  // While LootBunny claims, keep the page current: a captcha may come up, and the screen on it
+  // closes once the claim ends.
+  useEffect(() => {
+    if (claiming === null) return;
+    const timer = setInterval(() => load().catch(() => {}), 3000);
+    return () => clearInterval(timer);
+  }, [claiming, load]);
+
+  useEffect(() => {
+    if (remote?.watch && stores && !stores.some((store) => store.id === remote.store && store.claiming)) {
+      setRemote(null);
+    }
+  }, [remote, stores]);
+
+  if (remote?.watch) {
+    return (
+      <RemoteScreen
+        store={remote.store}
+        ready
+        watchUntil={stores?.find((store) => store.id === remote.store)?.captcha?.until ?? null}
+        onDone={() => setRemote(null)}
+      />
+    );
+  }
 
   if (remote) {
     return (
@@ -141,7 +168,21 @@ export function Stores() {
         </div>
       </header>
 
-      {claiming && !busy && (
+      {waiting?.captcha && (
+        <div className="busy captcha" role="status">
+          <span>
+            {t('stores.captcha', { store: STORE_NAMES[waiting.id], title: waiting.captcha.title ?? '' })}
+            <small>{t('stores.captchaWait', { time: formatTime(waiting.captcha.until, lang) })}</small>
+          </span>
+          <button
+            className="primary"
+            onClick={() => setRemote({ store: waiting.id, ready: true, watch: true })}
+          >
+            {t('stores.watch')}
+          </button>
+        </div>
+      )}
+      {claiming && !busy && !waiting && (
         <div className="busy" role="status">
           <span>{t('stores.claiming', { store: STORE_NAMES[claiming] })}</span>
         </div>
@@ -173,6 +214,7 @@ export function Stores() {
             const name = STORE_NAMES[store.id];
             const isOpen = busy === store.id;
             const line = describe(store, t, lang, now);
+            const state = store.captcha ? 'needs_you' : store.state;
             return (
               <article className={`store-row${store.enabled ? '' : ' off'}`} key={store.id}>
                 <span className="seal" aria-hidden="true">
@@ -180,7 +222,7 @@ export function Stores() {
                 </span>
                 <div>
                   <h2>
-                    {name} <span className={`badge ${store.state}`}>{t(`stores.state.${store.state}`)}</span>
+                    {name} <span className={`badge ${state}`}>{t(`stores.state.${state}`)}</span>
                   </h2>
                   <p>{asking === store.id ? t('stores.logoutAsk', { store: name }) : line.text}</p>
                 </div>

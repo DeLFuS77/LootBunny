@@ -70,7 +70,7 @@ function setup(
   opts: { timeoutMs?: number } = {},
 ) {
   const db = openDb(join(tempDir(), 'lootbunny.db'));
-  writeSettings(db, { stores: { gog: false } });
+  writeSettings(db, { stores: { gog: false, epic: false } });
   saveReadings(db, [{ store: 'steam', status: 'ok', offers }], t0);
   const fake = fakeBrowser(makePage);
   const clock = { now: t0 };
@@ -132,7 +132,7 @@ describe('Claimer', () => {
       { kind: 'claims_done', store: 'steam', data: { titles: ['Game 1'] } },
     ]);
     expect(claimer.active()).toBeNull();
-    expect(during).toEqual({ store: 'steam', title: 'Game 1' });
+    expect(during).toEqual({ store: 'steam', title: 'Game 1', captchaUntil: null });
   });
 
   it('does not open Firefox when nothing is pending and the session was looked at today', async () => {
@@ -224,6 +224,7 @@ describe('Claimer', () => {
       url: async () => '',
       html: async () => '',
       evaluate: async () => undefined as never,
+      press: async () => false,
     };
     const { db, claimer, fake } = setup([steamOffer('1')], () => hung, { timeoutMs: 30 });
     await claimer.runRound(null);

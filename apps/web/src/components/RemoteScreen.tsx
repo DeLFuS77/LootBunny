@@ -21,12 +21,19 @@ export function RemoteScreen({
   store,
   ready,
   onDone,
+  watchUntil,
 }: {
   store: StoreId;
   /** False while the server is still starting the browser. */
   ready: boolean;
   onDone: () => void;
+  /**
+   * Given when the screen shows a claim's captcha rather than the person's own window: until when
+   * LootBunny waits (null when not known). Then nothing here closes the browser.
+   */
+  watchUntil?: number | null;
 }) {
+  const watching = watchUntil !== undefined;
   const { t } = useI18n();
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -74,7 +81,8 @@ export function RemoteScreen({
   const done = async () => {
     rfb.current?.disconnect();
     rfb.current = null;
-    await api.closeRemote().catch(() => {});
+    // A claim's browser is the claim's to close.
+    if (!watching) await api.closeRemote().catch(() => {});
     onDone();
   };
 
@@ -94,27 +102,35 @@ export function RemoteScreen({
           <span className="seal" aria-hidden="true">
             {storeName[0]}
           </span>
-          {t('remote.title', { store: storeName })}
+          {t(watching ? 'remote.captchaTitle' : 'remote.title', { store: storeName })}
         </h1>
         {status === 'connected' && <span className="badge ok">{t('remote.connected')}</span>}
         {status === 'connecting' && <span className="badge unknown">{t('remote.connecting')}</span>}
-        <button
-          className="secondary"
-          aria-expanded={pasting}
-          disabled={status !== 'connected'}
-          onClick={() => {
-            setPasting(!pasting);
-            setPasteSent(false);
-          }}
-        >
-          {t('remote.paste')}
-        </button>
+        {!watching && (
+          <button
+            className="secondary"
+            aria-expanded={pasting}
+            disabled={status !== 'connected'}
+            onClick={() => {
+              setPasting(!pasting);
+              setPasteSent(false);
+            }}
+          >
+            {t('remote.paste')}
+          </button>
+        )}
         <button className="secondary" onClick={() => void frame.current?.requestFullscreen?.()}>
           {t('remote.fullscreen')}
         </button>
-        <button className="primary" onClick={() => void done()}>
-          {t('remote.done')}
-        </button>
+        {watching ? (
+          <button className="secondary" onClick={() => void done()}>
+            {t('remote.back')}
+          </button>
+        ) : (
+          <button className="primary" onClick={() => void done()}>
+            {t('remote.done')}
+          </button>
+        )}
       </div>
 
       {pasting && (
@@ -173,8 +189,21 @@ export function RemoteScreen({
         </div>
       </div>
       <div className="remote-foot">
-        <span>{t('remote.footerDrive')}</span>
-        <span>{t('remote.footerDone')}</span>
+        {watching ? (
+          <>
+            <span>
+              {watchUntil && watchUntil > Date.now()
+                ? t('remote.captchaLeft', { n: Math.ceil((watchUntil - Date.now()) / 60_000) })
+                : t('remote.captchaFoot')}
+            </span>
+            <span>{t('remote.captchaClose')}</span>
+          </>
+        ) : (
+          <>
+            <span>{t('remote.footerDrive')}</span>
+            <span>{t('remote.footerDone')}</span>
+          </>
+        )}
       </div>
     </section>
   );

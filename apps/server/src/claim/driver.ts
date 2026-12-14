@@ -13,7 +13,15 @@ export interface StorePage {
   html(): Promise<string>;
   /** Runs a self-contained function inside the page, as the page's own script. */
   evaluate<T, A extends unknown[]>(fn: (...args: A) => T | Promise<T>, ...args: A): Promise<T>;
+  /**
+   * Presses, with a real pointer click, the element a script in the page marked with PRESS_MARK,
+   * in the page or in one of its frames, and takes the mark away. False when nothing is marked.
+   */
+  press(): Promise<boolean>;
 }
+
+/** The attribute a script in the page puts on the one element press() should click. */
+export const PRESS_MARK = 'data-lootbunny-press';
 
 /** A browser reached over WebDriver BiDi. */
 export interface RemoteBrowser {
@@ -89,6 +97,23 @@ export const puppeteerConnect: Connect = async (port) => {
         },
         async evaluate(fn, ...args) {
           return (await page.evaluate(fn as never, ...(args as unknown as never[]))) as never;
+        },
+        async press() {
+          for (const frame of page.frames()) {
+            const target = await frame.$(`[${PRESS_MARK}]`).catch(() => null);
+            if (!target) continue;
+            try {
+              await target.scrollIntoView();
+              await target.click();
+            } finally {
+              await target
+                .evaluate((element, mark) => element.removeAttribute(mark), PRESS_MARK)
+                .catch(() => {});
+              await target.dispose().catch(() => {});
+            }
+            return true;
+          }
+          return false;
         },
       };
     },

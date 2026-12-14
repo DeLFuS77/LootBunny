@@ -13,7 +13,7 @@ function ago(at: number, now: number, lang: 'en' | 'es', t: Translate): string {
 
 const SEALS: Record<StoreId, string> = { epic: 'E', steam: 'S', gog: 'G', prime: 'P' };
 /** The stores LootBunny claims in so far. */
-const CLAIMING: ReadonlySet<StoreId> = new Set<StoreId>(['steam', 'gog']);
+const CLAIMING: ReadonlySet<StoreId> = new Set<StoreId>(['steam', 'gog', 'epic']);
 
 interface CardStatus {
   chip: { kind: 'ok' | 'unknown' | 'needs_you'; text: string } | null;
@@ -30,9 +30,7 @@ function cardStatus(offer: Offer, store: BurrowStore | undefined, min: number, t
     return { chip: { kind: 'ok', text: t('burrow.chip.claimed') }, why: null, was: true };
   if (claim?.result === 'owned')
     return { chip: { kind: 'unknown', text: t('burrow.chip.owned') }, why: null, was: false };
-  if (!CLAIMING.has(offer.store)) {
-    return { chip: null, why: offer.store === 'epic' ? t('burrow.why.later') : null, was: false };
-  }
+  if (!CLAIMING.has(offer.store)) return { chip: null, why: null, was: false };
   const reason = store?.stateReason;
   if (store?.state === 'needs_you' && (reason === 'signed_out' || reason === 'verification')) {
     return {
@@ -45,7 +43,7 @@ function cardStatus(offer: Offer, store: BurrowStore | undefined, min: number, t
     const why =
       claim.reason === 'low_reviews'
         ? t('burrow.why.low_reviews', { review: offer.reviewPercent ?? '?', min })
-        : claim.reason === 'bundle' || claim.reason === 'not_running'
+        : claim.reason === 'bundle' || claim.reason === 'not_running' || claim.reason === 'region'
           ? t(`burrow.why.${claim.reason}`)
           : null;
     return { chip: { kind: 'unknown', text: t('burrow.chip.skipped') }, why, was: false };
@@ -55,8 +53,13 @@ function cardStatus(offer: Offer, store: BurrowStore | undefined, min: number, t
       chip: null,
       why:
         claim.reason === 'not_free'
-          ? t('burrow.why.notFree', { store: name })
-          : t('burrow.why.retry', { store: name }),
+          ? // Epic's is an order that did not come to zero, which LootBunny never places.
+            offer.store === 'epic'
+            ? t('burrow.why.orderNotFree')
+            : t('burrow.why.notFree', { store: name })
+          : claim.reason === 'captcha'
+            ? t('burrow.why.captcha', { store: name })
+            : t('burrow.why.retry', { store: name }),
       was: false,
     };
   }
@@ -155,13 +158,6 @@ function storeLine(store: BurrowStore, t: Translate, lang: 'en' | 'es', now: num
     if (store.state === 'error') return { text: t('burrow.sessionError'), muted: false, error: true };
   }
   if (store.lastCheckedAt === null) return { text: t('burrow.notChecked'), muted: true, error: false };
-  if (store.id === 'epic') {
-    return {
-      text: t('burrow.epicLater', { ago: ago(store.lastCheckedAt, now, lang, t) }),
-      muted: false,
-      error: false,
-    };
-  }
   return {
     text: t('burrow.checked', { ago: ago(store.lastCheckedAt, now, lang, t) }),
     muted: false,
@@ -218,15 +214,22 @@ function eventText(event: BurrowEvent, t: Translate, lang: 'en' | 'es'): string 
           min: String(data.min ?? '?'),
         });
       }
-      return t(data.reason === 'not_running' ? 'event.skipped.not_running' : 'event.skipped.bundle', {
-        title,
-        store,
-      });
+      return t(
+        data.reason === 'not_running'
+          ? 'event.skipped.not_running'
+          : data.reason === 'region'
+            ? 'event.skipped.region'
+            : 'event.skipped.bundle',
+        { title, store },
+      );
     case 'claim_failed': {
-      const known = ['unconfirmed', 'not_free', 'age_gate'];
-      const key = known.includes(String(data.reason)) ? String(data.reason) : 'other';
+      const known = ['unconfirmed', 'not_free', 'age_gate', 'captcha'];
+      let key = known.includes(String(data.reason)) ? String(data.reason) : 'other';
+      if (key === 'not_free' && event.store === 'epic') key = 'orderNotFree';
       return t(`event.failed.${key}` as 'event.failed.other', { title, store });
     }
+    case 'claim_captcha':
+      return t('event.captcha', { title, store });
     case 'store_needs_you':
       return t(data.reason === 'verification' ? 'event.needs.verification' : 'event.needs.signed_out', {
         store,
@@ -282,7 +285,6 @@ export function Burrow({ burrow, now, onStores }: { burrow: BurrowData; now: num
           store: STORE_NAMES[needing.id],
         })
       : null,
-    offers.some((offer) => offer.store === 'epic') ? t('burrow.lead.later') : null,
   ]
     .filter(Boolean)
     .join(' ');

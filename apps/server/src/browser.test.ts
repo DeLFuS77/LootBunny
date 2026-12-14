@@ -129,6 +129,7 @@ function fakeConnect(failures = 0) {
     url: async () => 'https://example.test/',
     html: async () => '<html></html>',
     evaluate: async () => undefined as never,
+    press: async () => false,
   };
   const connect: Connect = async (port) => {
     state.tries += 1;
@@ -269,7 +270,7 @@ describe('store routes', () => {
     ).run();
     const response = await app.inject({ method: 'GET', url: '/api/stores', cookies });
     const none = { stateReason: null, stateSince: null, accountName: null, sessionCheckedAt: null };
-    const closed = { browserOpen: false, claiming: false };
+    const closed = { browserOpen: false, claiming: false, captcha: null };
     expect(response.json()).toEqual([
       { id: 'epic', enabled: true, state: 'unknown', ...none, ...closed },
       {
@@ -365,7 +366,7 @@ describe('store routes', () => {
 describe('LOGIN_URLS', () => {
   it('has the login page of each store', () => {
     expect(LOGIN_URLS).toEqual({
-      epic: 'https://www.epicgames.com/id/login',
+      epic: 'https://www.epicgames.com/id/login?redirectUrl=https%3A%2F%2Fstore.epicgames.com%2Fen-US%2F',
       steam: 'https://store.steampowered.com/login/',
       gog: 'https://www.gog.com/en',
       prime: 'https://gaming.amazon.com/home',

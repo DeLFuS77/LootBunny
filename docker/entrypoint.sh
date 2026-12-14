@@ -28,6 +28,9 @@ $RUN_AS Xvfb :1 -screen 0 1280x800x24 -nolisten tcp -dpi 96 >/dev/null 2>&1 &
 i=0
 while [ ! -e /tmp/.X11-unix/X1 ] && [ "$i" -lt 50 ]; do i=$((i + 1)); sleep 0.1; done
 
+# Keeps the keyboard focus on the browser window, so its menus stay open under the pointer.
+$RUN_AS matchbox-window-manager -use_titlebar no >/dev/null 2>&1 &
+
 # Listens on 127.0.0.1 only; the panel reaches it through its own authenticated bridge.
 $RUN_AS x11vnc -display :1 -localhost -rfbport 5900 -forever -shared -nopw -quiet \
   -o /tmp/x11vnc.log >/dev/null 2>&1 &

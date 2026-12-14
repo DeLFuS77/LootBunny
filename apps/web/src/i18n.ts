@@ -64,7 +64,6 @@ const en = {
   'burrow.lead.claimedIn.other': 'I have claimed {n} in {store}.',
   'burrow.lead.needs.signed_out': '{store} needs you to sign in.',
   'burrow.lead.needs.verification': '{store} asks for a check.',
-  'burrow.lead.later': 'Epic Games comes in the next step.',
   'burrow.chip.claimed': 'Claimed',
   'burrow.chip.owned': 'You had it',
   'burrow.chip.skipped': 'Skipped',
@@ -77,13 +76,14 @@ const en = {
   'burrow.why.verification': '{store} asks for a check',
   'burrow.why.retry': '{store} has not confirmed it; I will try again',
   'burrow.why.notFree': 'No longer free in {store}',
-  'burrow.why.later': 'Not claimed yet',
+  'burrow.why.region': 'Not available in your region',
+  'burrow.why.orderNotFree': 'The order did not come to 0; I did not place it',
+  'burrow.why.captcha': '{store} asked for a captcha and no one solved it; I will try again',
   'burrow.session': 'Signed in. Checked {ago}',
   'burrow.sessionAs': 'Signed in as {name}. Checked {ago}',
   'burrow.needs.signed_out': 'Your session has expired. Sign in so I can claim.',
   'burrow.needs.verification': '{store} asks for a check. Open it from Stores.',
   'burrow.sessionError': 'I could not claim here in the last round. See Stores.',
-  'burrow.epicLater': 'Checked {ago}. Claiming here comes in the next step.',
   'burrow.signIn': 'Sign in',
   'burrow.open': 'Open',
 
@@ -113,6 +113,11 @@ const en = {
   'event.skipped.not_running': '{title} is no longer the {store} giveaway.',
   'event.failed.unconfirmed': '{store} has not confirmed {title}. I will try again next round.',
   'event.failed.not_free': '{title} is no longer free in {store}.',
+  'event.failed.orderNotFree': 'I did not place the order for {title} in {store}: it did not come to 0.',
+  'event.failed.captcha': 'No one solved the {store} captcha for {title}. I will try again next round.',
+  'event.skipped.region': '{title} is not claimed: it is not available in your region.',
+  'event.captcha':
+    '{store} asks for a captcha to claim {title}. Solve it from Stores in the next 10 minutes.',
   'event.failed.age_gate': '{store} keeps asking for an age check for {title}.',
   'event.failed.other': 'I could not claim {title} in {store}. I will try again next round.',
   'event.needs.signed_out': '{store} needs you to sign in.',
@@ -130,6 +135,7 @@ const en = {
   'round.checking': 'Checking…',
   'round.now': 'Check now',
   'round.claiming': 'Claiming in {store}…',
+  'round.captcha': 'Asks for a captcha',
 
   'empty.title': 'No rounds yet',
   'empty.burrow':
@@ -202,8 +208,12 @@ const en = {
   'stores.desc.timeout': '{store} took too long in the last round. I will try again in the next one.',
   'stores.desc.page_changed':
     'The {store} page changed and I cannot claim there. I will try again next round.',
-  'stores.desc.epicLater': 'Claiming in Epic comes in the next step. You can already sign in.',
   'stores.claiming': 'LootBunny is claiming in {store}. The buttons wait until it is done.',
+  'stores.captcha': '{store} asks for a captcha to claim {title}.',
+  'stores.captchaWait':
+    'LootBunny waits until {time} without touching anything. Solve it yourself on the screen.',
+  'stores.watch': 'See screen',
+  'stores.desc.captcha': 'Captcha halfway through the order of {title}.',
   'stores.logout': 'Sign out',
   'stores.logoutYes': 'Yes, sign out',
   'stores.logoutAsk':
@@ -211,6 +221,13 @@ const en = {
   'stores.logoutBusy': 'Not now: LootBunny is using the browser. Try again in a moment.',
 
   'remote.title': 'Sign in to {store}',
+  'remote.captchaTitle': 'Solve the {store} captcha',
+  'remote.back': 'Back',
+  'remote.captchaFoot':
+    'LootBunny carries on with the order and presses nothing while the captcha is on screen.',
+  'remote.captchaLeft':
+    'LootBunny carries on with the order and presses nothing while the captcha is on screen. {n} minutes left.',
+  'remote.captchaClose': 'This screen closes by itself when the order ends.',
   'remote.connected': 'Connected',
   'remote.connecting': 'Connecting',
   'remote.paste': 'Paste text',
@@ -295,7 +312,6 @@ const es: Record<Key, string> = {
   'burrow.lead.claimedIn.other': 'He reclamado {n} en {store}.',
   'burrow.lead.needs.signed_out': '{store} necesita que inicies sesión.',
   'burrow.lead.needs.verification': '{store} pide una verificación.',
-  'burrow.lead.later': 'Epic Games llega en el siguiente paso.',
   'burrow.chip.claimed': 'Reclamado',
   'burrow.chip.owned': 'Ya lo tenías',
   'burrow.chip.skipped': 'Saltado',
@@ -308,13 +324,14 @@ const es: Record<Key, string> = {
   'burrow.why.verification': '{store} pide una verificación',
   'burrow.why.retry': '{store} no lo ha confirmado; lo reintento',
   'burrow.why.notFree': 'Ya no está gratis en {store}',
-  'burrow.why.later': 'Todavía no lo reclama',
+  'burrow.why.region': 'No está disponible en tu región',
+  'burrow.why.orderNotFree': 'El pedido no salía a 0 €; no lo he hecho',
+  'burrow.why.captcha': '{store} pidió un captcha y nadie lo resolvió; lo reintento',
   'burrow.session': 'Sesión activa. Comprobada {ago}',
   'burrow.sessionAs': 'Sesión activa como {name}. Comprobada {ago}',
   'burrow.needs.signed_out': 'Tu sesión ha caducado. Inicia sesión para que reclame.',
   'burrow.needs.verification': '{store} pide una verificación. Ábrela desde Tiendas.',
   'burrow.sessionError': 'No he podido reclamar aquí en la última ronda. Mira Tiendas.',
-  'burrow.epicLater': 'Comprobada {ago}. Reclamar aquí llega en el siguiente paso.',
   'burrow.signIn': 'Iniciar sesión',
   'burrow.open': 'Abrir',
 
@@ -344,6 +361,12 @@ const es: Record<Key, string> = {
   'event.skipped.not_running': '{title} ya no es el regalo de {store}.',
   'event.failed.unconfirmed': '{store} no ha confirmado {title}. Lo reintento en la próxima ronda.',
   'event.failed.not_free': '{title} ya no está gratis en {store}.',
+  'event.failed.orderNotFree': 'No he hecho el pedido de {title} en {store}: no salía a 0 €.',
+  'event.failed.captcha':
+    'Nadie ha resuelto el captcha de {store} para {title}. Lo reintento en la próxima ronda.',
+  'event.skipped.region': '{title} no se reclama: no está disponible en tu región.',
+  'event.captcha':
+    '{store} te pide un captcha para reclamar {title}. Resuélvelo desde Tiendas en los próximos 10 minutos.',
   'event.failed.age_gate': '{store} sigue pidiendo la edad para {title}.',
   'event.failed.other': 'No he podido reclamar {title} en {store}. Lo reintento en la próxima ronda.',
   'event.needs.signed_out': '{store} necesita que inicies sesión.',
@@ -362,6 +385,7 @@ const es: Record<Key, string> = {
   'round.checking': 'Comprobando…',
   'round.now': 'Comprobar ahora',
   'round.claiming': 'Reclamando en {store}…',
+  'round.captcha': 'Te pide un captcha',
 
   'empty.title': 'Aún no hay rondas',
   'empty.burrow':
@@ -433,8 +457,11 @@ const es: Record<Key, string> = {
   'stores.desc.timeout': '{store} ha tardado demasiado en la última ronda. Lo reintento en la próxima.',
   'stores.desc.page_changed':
     'La página de {store} ha cambiado y no sé reclamar en ella. Lo reintento en la próxima ronda.',
-  'stores.desc.epicLater': 'Reclamar en Epic llega en el siguiente paso. Ya puedes iniciar sesión.',
   'stores.claiming': 'LootBunny está reclamando en {store}. Los botones esperan a que termine.',
+  'stores.captcha': '{store} te pide un captcha para reclamar {title}.',
+  'stores.captchaWait': 'LootBunny espera hasta las {time} sin tocar nada. Resuélvelo tú en la pantalla.',
+  'stores.watch': 'Ver pantalla',
+  'stores.desc.captcha': 'Captcha a mitad del pedido de {title}.',
   'stores.logout': 'Cerrar sesión',
   'stores.logoutYes': 'Sí, cerrar sesión',
   'stores.logoutAsk':
@@ -442,6 +469,12 @@ const es: Record<Key, string> = {
   'stores.logoutBusy': 'Ahora no: LootBunny está usando el navegador. Prueba en un momento.',
 
   'remote.title': 'Inicia sesión en {store}',
+  'remote.captchaTitle': 'Resuelve el captcha de {store}',
+  'remote.back': 'Volver',
+  'remote.captchaFoot': 'LootBunny sigue con el pedido y no pulsa nada mientras el captcha esté a la vista.',
+  'remote.captchaLeft':
+    'LootBunny sigue con el pedido y no pulsa nada mientras el captcha esté a la vista. Quedan {n} minutos.',
+  'remote.captchaClose': 'Esta pantalla se cierra sola cuando termina el pedido.',
   'remote.connected': 'Conectada',
   'remote.connecting': 'Conectando',
   'remote.paste': 'Pegar texto',
