@@ -12,5 +12,5 @@ Parts of LootBunny derive from "Free Game Claimer" by spin311
 (https://github.com/spin311/epic-free-games-claim), licensed under GPL-3.0.
 Each derived file starts with a header that names it and says which part
 derives from it. Today these are the store readers in packages/discovery/src
-(epic.ts and gog.ts) and the claims in apps/server/src/claim (steam.ts and
-gog.ts).
+(epic.ts and gog.ts) and the claims in apps/server/src/claim (steam.ts, gog.ts,
+epic-screen.ts and epic.ts).

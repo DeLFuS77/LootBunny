@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { StorePage } from './driver';
 
 /** A saved page from this folder's fixtures. */
-export const page = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+export const page = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
 
 type Screen = { url?: string; html: string };
 type Handler = (...args: never[]) => unknown;
