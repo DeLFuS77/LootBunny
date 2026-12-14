@@ -122,11 +122,13 @@ export function Burrow({ burrow, now, onStores }: { burrow: BurrowData; now: num
           <div>
             <h1>{t('burrow.nothingTitle')}</h1>
             <p>
-              {t('burrow.nothingLead', {
-                stores: joinList(looked, lang),
-                ago: ago(burrow.lastRunAt, now, lang, t),
-                time: formatTime(burrow.nextRunAt, lang),
-              })}
+              {looked.length === 0
+                ? t('burrow.noneRead', { time: formatTime(burrow.nextRunAt, lang) })
+                : t('burrow.nothingLead', {
+                    stores: joinList(looked, lang),
+                    ago: ago(burrow.lastRunAt, now, lang, t),
+                    time: formatTime(burrow.nextRunAt, lang),
+                  })}
             </p>
           </div>
         )}

@@ -526,15 +526,40 @@ describe('Burrow', () => {
   });
 
   it('shows the round running when one had already started', async () => {
+    let running = false;
+    const server = signedIn({
+      'GET /api/burrow': () => ({ body: { ...WITH_OFFERS, running } }),
+      'POST /api/rounds': () => {
+        running = true;
+        return { status: 409, body: { error: 'round_running', message: 'busy', running: true } };
+      },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Check now' }));
+    expect(server.calls.some((call) => call.method === 'POST' && call.path === '/api/rounds')).toBe(true);
+    expect(await screen.findByText('Checking…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
+  });
+
+  it('does not claim to have looked when no store could be read', async () => {
     signedIn({
-      'GET /api/burrow': () => ({ body: { ...WITH_OFFERS, running: true } }),
-      'POST /api/rounds': () => ({
-        status: 409,
-        body: { error: 'round_running', message: 'busy', running: true },
+      'GET /api/burrow': () => ({
+        body: {
+          ...WITH_OFFERS,
+          offers: [],
+          stores: WITH_OFFERS.stores.map((store) =>
+            store.id === 'prime'
+              ? store
+              : { ...store, lastCheck: 'unreachable', state: 'error', stateSince: now },
+          ),
+        },
       }),
     });
     render(<App />);
-    expect(await screen.findByText('Checking…')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'No free games right now' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/^No store answered in the last round\. I will look again at \d\d:\d\d\.$/),
+    ).toBeInTheDocument();
   });
 
   it('shows the countdown to the next round', async () => {

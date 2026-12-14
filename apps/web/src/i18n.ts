@@ -50,6 +50,7 @@ const en = {
   'burrow.source': 'Dollar prices from',
   'burrow.nothingTitle': 'No free games right now',
   'burrow.nothingLead': 'I looked at {stores} {ago}. I will look again at {time}.',
+  'burrow.noneRead': 'No store answered in the last round. I will look again at {time}.',
   'burrow.nothing': 'Nothing free at the moment',
   'burrow.nothingHint':
     'Stores give games away mostly on Thursdays (Epic) and during sales. They will show up here as soon as they appear.',
@@ -214,6 +215,7 @@ const es: Record<Key, string> = {
   'burrow.source': 'Precios en dólares de',
   'burrow.nothingTitle': 'No hay juegos gratis ahora mismo',
   'burrow.nothingLead': 'He mirado {stores} {ago}. Vuelvo a mirar a las {time}.',
+  'burrow.noneRead': 'Ninguna tienda ha respondido en la última ronda. Vuelvo a mirar a las {time}.',
   'burrow.nothing': 'Nada gratis en este momento',
   'burrow.nothingHint':
     'Las tiendas regalan juegos sobre todo los jueves (Epic) y en rebajas. Te los enseñaré aquí en cuanto aparezcan.',
