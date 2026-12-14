@@ -10,15 +10,15 @@ describe('steam urls', () => {
     expect(steamSearchUrl('ES')).toBe(
       'https://store.steampowered.com/search/results/?sort_by=Price_ASC&maxprice=free&category1=998&specials=1&ndl=1&cc=es&l=english&infinite=1',
     );
-    expect(steamPriceUrl('357070', 'ES')).toBe(
-      'https://store.steampowered.com/api/appdetails?appids=357070&cc=es&filters=price_overview',
+    expect(steamPriceUrl('400001', 'ES')).toBe(
+      'https://store.steampowered.com/api/appdetails?appids=400001&cc=es&filters=price_overview',
     );
   });
 });
 
 describe('parseSteamSearch', () => {
-  it('reads a real answer with nothing free as an empty, healthy reading', () => {
-    expect(parseSteamSearch(fixture('steam-search-empty-2026-12-14.json'))).toEqual({
+  it('reads an answer with nothing free as an empty, healthy reading', () => {
+    expect(parseSteamSearch(fixture('steam-search-empty-constructed.json'))).toEqual({
       store: 'steam',
       status: 'ok',
       offers: [],
@@ -26,7 +26,7 @@ describe('parseSteamSearch', () => {
   });
 
   it('ignores games that are only partly discounted', () => {
-    expect(parseSteamSearch(fixture('steam-search-paid-2026-12-14.json'))).toMatchObject({
+    expect(parseSteamSearch(fixture('steam-search-paid-constructed.json'))).toMatchObject({
       status: 'ok',
       offers: [],
     });
@@ -38,11 +38,11 @@ describe('parseSteamSearch', () => {
     expect(reading.offers).toEqual([
       {
         store: 'steam',
-        storeOfferId: 'app/357070',
-        title: 'UBERMOSH',
-        url: 'https://store.steampowered.com/app/357070/UBERMOSH/',
+        storeOfferId: 'app/400001',
+        title: 'Lantern Row',
+        url: 'https://store.steampowered.com/app/400001/Lantern_Row/',
         coverUrl:
-          'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/357070/library_600x900.jpg',
+          'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/400001/library_600x900.jpg',
         kind: 'game',
         startsAt: null,
         endsAt: null,
@@ -50,14 +50,14 @@ describe('parseSteamSearch', () => {
         reviewPercent: 92,
       },
       expect.objectContaining({
-        storeOfferId: 'sub/66335',
-        title: 'EDGE&TRIGGER',
-        url: 'https://store.steampowered.com/sub/66335/',
+        storeOfferId: 'sub/500001',
+        title: 'Moss & Marrow Pack',
+        url: 'https://store.steampowered.com/sub/500001/',
         reviewPercent: 88,
         price: { amount: 499, currency: 'EUR', source: 'store' },
       }),
     ]);
-    expect(reading.offers[1]?.coverUrl).toMatch(/subs\/66335\/.*capsule_231x87\.jpg/);
+    expect(reading.offers[1]?.coverUrl).toMatch(/subs\/500001\/.*capsule_231x87\.jpg/);
   });
 
   it('says the store changed when the answer is not the search result', () => {
@@ -75,7 +75,7 @@ describe('parseSteamSearch', () => {
 
 describe('parseSteamPrice', () => {
   it('reads the regular price from the app details', () => {
-    expect(parseSteamPrice(fixture('steam-appdetails-2026-12-14.json'), '357070')).toEqual({
+    expect(parseSteamPrice(fixture('steam-appdetails-constructed.json'), '400001')).toEqual({
       amount: 499,
       currency: 'EUR',
       source: 'store',

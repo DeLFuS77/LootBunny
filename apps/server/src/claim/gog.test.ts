@@ -17,13 +17,13 @@ import { isVerificationPage, NO_PACE, type PageAnswer } from './page';
 const discoveryFixture = (name: string) =>
   readFileSync(new URL(`../../../../packages/discovery/fixtures/${name}`, import.meta.url), 'utf8');
 const homeWithGiveaway = discoveryFixture('gog-home-giveaway-constructed.html');
-const homeWithout = discoveryFixture('gog-home-2026-12-14.html');
+const homeWithout = discoveryFixture('gog-home-constructed.html');
 const now = new Date('2026-12-14T12:00:00Z');
-const GAME = '1979865595';
+const GAME = '1900000001';
 
 const answer = (status: number, body: string): PageAnswer => ({ status, url: '', redirected: false, body });
-const signedOutStatus = answer(401, page('gog-status-signed-out-2026-12-14.json'));
-const signedOutAccount = answer(200, page('gog-account-signed-out-2026-12-14.json'));
+const signedOutStatus = answer(401, page('gog-status-signed-out-constructed.json'));
+const signedOutAccount = answer(200, page('gog-account-signed-out-constructed.json'));
 
 /** A gog.com page whose requests answer from this table, each a list used one per call. */
 function gogTab(answers: Record<string, PageAnswer[]>, home = homeWithGiveaway) {

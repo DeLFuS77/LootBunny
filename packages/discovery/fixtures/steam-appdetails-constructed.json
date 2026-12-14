@@ -1,0 +1,13 @@
+{
+  "400001": {
+    "success": true,
+    "data": {
+      "price_overview": {
+        "currency": "EUR",
+        "initial": 499,
+        "final": 0,
+        "discount_percent": 100
+      }
+    }
+  }
+}

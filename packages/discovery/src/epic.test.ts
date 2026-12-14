@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { epicFreeGamesUrl, parseEpicFreeGames } from './epic';
 
 const saved = JSON.parse(
-  readFileSync(new URL('../fixtures/epic-free-games-2026-12-14.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../fixtures/epic-free-games-constructed.json', import.meta.url), 'utf8'),
 ) as { data: { Catalog: { searchStore: { elements: Array<Record<string, unknown>> } } } };
 
 const during = new Date('2026-12-14T12:00:00Z');
@@ -24,9 +24,9 @@ describe('parseEpicFreeGames', () => {
     const [game] = reading.offers;
     expect(game).toMatchObject({
       store: 'epic',
-      storeOfferId: '641526672f1141f68b0c0d2ae293e523',
-      title: 'Skull and Bones Deluxe Edition',
-      url: 'https://store.epicgames.com/p/skull-and-bones--deluxe-edition',
+      storeOfferId: '0f1e2d3c4b5a69788796a5b4c3d2e1f0',
+      title: 'Copperleaf Chronicles Deluxe Edition',
+      url: 'https://store.epicgames.com/p/copperleaf-chronicles--deluxe-edition',
       kind: 'game',
       price: null,
       reviewPercent: null,
@@ -38,7 +38,7 @@ describe('parseEpicFreeGames', () => {
 
   it('leaves out games only announced for later', () => {
     const titles = parseEpicFreeGames(saved, during).offers.map((offer) => offer.title);
-    expect(titles.some((title) => title.startsWith('Mystery Game'))).toBe(false);
+    expect(titles.some((title) => title.startsWith('Saltwind Keep'))).toBe(false);
   });
 
   it('gives an empty reading once the giveaway is over', () => {

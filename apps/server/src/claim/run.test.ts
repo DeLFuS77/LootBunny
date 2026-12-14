@@ -16,7 +16,7 @@ import { STEAM_STORE_URL } from './steam';
 const t0 = new Date('2026-12-14T12:00:00Z');
 const free = page('steam-app-free-signed-in-constructed.html');
 const owned = page('steam-app-owned-constructed.html');
-const signedOut = page('steam-app-paid-signed-out-2026-12-14.html');
+const signedOut = page('steam-app-paid-signed-out-constructed.html');
 
 function steamOffer(id: string, reviewPercent: number | null = 90): DiscoveredOffer {
   return {

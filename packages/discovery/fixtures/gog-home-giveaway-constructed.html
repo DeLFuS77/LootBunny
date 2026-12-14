@@ -1,0 +1,38 @@
+<!-- Constructed by hand for the tests: a GOG front page with only its embedded store state. Fictional content. -->
+<!doctype html>
+<html>
+  <body>
+    <script id="gogcom-store-state" type="application/json">
+      {
+        "sections.gog/v1/pages/2f?countryCode=ES&locale=en-US&currencyCode=USD": {
+          "status": 200,
+          "body": {
+            "sections": [
+              { "sectionId": "0d4c9a10-0000-4000-8000-000000000001", "sectionType": "TAKEOVER_SECTION" },
+              { "sectionId": "0d4c9a10-0000-4000-8000-0000000000aa", "sectionType": "GIVEAWAY_SECTION" },
+              { "sectionId": "0d4c9a10-0000-4000-8000-000000000002", "sectionType": "PRODUCTS_SECTION" }
+            ]
+          }
+        },
+        "sections.gog/v1/pages/2f/sections/0d4c9a10-0000-4000-8000-000000000002?countryCode=ES&locale=en-US&currencyCode=USD": {
+          "status": 200,
+          "body": { "properties": { "title": "Bestsellers" } }
+        },
+        "sections.gog/v1/pages/2f/sections/0d4c9a10-0000-4000-8000-0000000000aa?countryCode=ES&locale=en-US&currencyCode=USD": {
+          "status": 200,
+          "body": {
+            "properties": {
+              "endDate": "2026-12-16T16:00:59.000+02:00",
+              "product": {
+                "id": "1900000001",
+                "title": "Thornwick Hollow",
+                "slug": "thornwick_hollow",
+                "coverHorizontal": "https://images.gog-statics.com/thornwick_hollow.png"
+              }
+            }
+          }
+        }
+      }
+    </script>
+  </body>
+</html>

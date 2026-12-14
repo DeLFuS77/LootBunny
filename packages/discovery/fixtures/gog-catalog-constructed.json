@@ -1,0 +1,26 @@
+{
+  "pages": 1,
+  "productCount": 2,
+  "products": [
+    {
+      "id": "1900000002",
+      "title": "Ember Court: The Tides",
+      "price": {
+        "finalMoney": {
+          "amount": "4.19",
+          "currency": "EUR",
+          "discount": "1.80"
+        },
+        "baseMoney": {
+          "amount": "5.99",
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "1900000003",
+      "title": "Ember Court II",
+      "price": null
+    }
+  ]
+}

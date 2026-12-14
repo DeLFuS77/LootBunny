@@ -10,9 +10,9 @@ function page(state: object): string {
 }
 
 describe('parseGogHome', () => {
-  it('reads the real front page without a giveaway as empty and healthy', () => {
+  it('reads the front page without a giveaway as empty and healthy', () => {
     expect(GOG_HOME_URL).toBe('https://www.gog.com/en/');
-    expect(parseGogHome(text('gog-home-2026-12-14.html'), before)).toEqual({
+    expect(parseGogHome(text('gog-home-constructed.html'), before)).toEqual({
       store: 'gog',
       status: 'ok',
       offers: [],
@@ -25,10 +25,10 @@ describe('parseGogHome', () => {
     expect(reading.offers).toEqual([
       {
         store: 'gog',
-        storeOfferId: '1979865595',
-        title: 'Dead Age 2',
-        url: 'https://www.gog.com/en/game/dead_age_2',
-        coverUrl: 'https://images.gog-statics.com/11df9d69.png',
+        storeOfferId: '1900000001',
+        title: 'Thornwick Hollow',
+        url: 'https://www.gog.com/en/game/thornwick_hollow',
+        coverUrl: 'https://images.gog-statics.com/thornwick_hollow.png',
         kind: 'game',
         startsAt: null,
         endsAt: new Date('2026-12-16T14:00:59.000Z'),
@@ -67,20 +67,20 @@ describe('parseGogHome', () => {
 
 describe('GOG catalog price', () => {
   it('builds a title search in the country currency', () => {
-    expect(gogCatalogUrl('Dead Age 2', 'ES')).toBe(
-      'https://catalog.gog.com/v1/catalog?limit=20&query=like%3ADead+Age+2&productType=in%3Agame%2Cpack&countryCode=ES&locale=en-US&currencyCode=EUR',
+    expect(gogCatalogUrl('Thornwick Hollow', 'ES')).toBe(
+      'https://catalog.gog.com/v1/catalog?limit=20&query=like%3AThornwick+Hollow&productType=in%3Agame%2Cpack&countryCode=ES&locale=en-US&currencyCode=EUR',
     );
     expect(gogCatalogUrl('X', 'JP')).not.toContain('currencyCode');
   });
 
   it('reads the base price of the game with exactly that title', () => {
-    const json: unknown = JSON.parse(text('gog-catalog-2026-12-14.json'));
-    expect(parseGogCatalogPrice(json, 'Reigns: The Witcher')).toEqual({
+    const json: unknown = JSON.parse(text('gog-catalog-constructed.json'));
+    expect(parseGogCatalogPrice(json, 'Ember Court: The Tides')).toEqual({
       amount: 599,
       currency: 'EUR',
       source: 'store',
     });
-    expect(parseGogCatalogPrice(json, 'Reigns')).toBeNull();
-    expect(parseGogCatalogPrice({}, 'Reigns: The Witcher')).toBeNull();
+    expect(parseGogCatalogPrice(json, 'Ember Court')).toBeNull();
+    expect(parseGogCatalogPrice({}, 'Ember Court: The Tides')).toBeNull();
   });
 });

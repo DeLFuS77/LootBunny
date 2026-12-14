@@ -1,0 +1,120 @@
+{
+  "data": {
+    "Catalog": {
+      "searchStore": {
+        "elements": [
+          {
+            "title": "Saltwind Keep",
+            "id": "9a8b7c6d5e4f30211203f4e5d6c7b8a9",
+            "offerType": "OTHERS",
+            "keyImages": [
+              {
+                "type": "OfferImageWide",
+                "url": "https://cdn1.epicgames.com/offer/5c0ffee0000000000000000000000001/saltwind-keep-wide.jpg"
+              }
+            ],
+            "productSlug": "[]",
+            "categories": [
+              {
+                "path": "freegames"
+              },
+              {
+                "path": "games"
+              }
+            ],
+            "catalogNs": {
+              "mappings": []
+            },
+            "offerMappings": [],
+            "price": {
+              "totalPrice": {
+                "originalPrice": 0,
+                "discountPrice": 0,
+                "currencyCode": "EUR",
+                "currencyInfo": {
+                  "decimals": 2
+                }
+              }
+            },
+            "promotions": {
+              "promotionalOffers": [],
+              "upcomingPromotionalOffers": [
+                {
+                  "promotionalOffers": [
+                    {
+                      "startDate": "2026-12-17T16:00:00.000Z",
+                      "endDate": "2026-12-18T16:00:00.000Z",
+                      "discountSetting": {
+                        "discountType": "PERCENTAGE",
+                        "discountPercentage": 0
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "title": "Copperleaf Chronicles Deluxe Edition",
+            "id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+            "offerType": "OTHERS",
+            "keyImages": [
+              {
+                "type": "OfferImageTall",
+                "url": "https://cdn1.epicgames.com/offer/5c0ffee0000000000000000000000001/copperleaf-chronicles-tall.jpg"
+              },
+              {
+                "type": "OfferImageWide",
+                "url": "https://cdn1.epicgames.com/offer/5c0ffee0000000000000000000000001/copperleaf-chronicles-wide.jpg"
+              }
+            ],
+            "productSlug": "copperleaf-chronicles--deluxe-edition",
+            "categories": [
+              {
+                "path": "freegames"
+              },
+              {
+                "path": "games"
+              }
+            ],
+            "catalogNs": {
+              "mappings": []
+            },
+            "offerMappings": [],
+            "price": {
+              "totalPrice": {
+                "originalPrice": 0,
+                "discountPrice": 0,
+                "currencyCode": "EUR",
+                "currencyInfo": {
+                  "decimals": 2
+                }
+              }
+            },
+            "promotions": {
+              "promotionalOffers": [
+                {
+                  "promotionalOffers": [
+                    {
+                      "startDate": "2026-12-10T16:00:00.000Z",
+                      "endDate": "2026-12-17T16:00:00.000Z",
+                      "discountSetting": {
+                        "discountType": "PERCENTAGE",
+                        "discountPercentage": 0
+                      }
+                    }
+                  ]
+                }
+              ],
+              "upcomingPromotionalOffers": []
+            }
+          }
+        ],
+        "paging": {
+          "count": 40,
+          "total": 2
+        }
+      }
+    }
+  }
+}

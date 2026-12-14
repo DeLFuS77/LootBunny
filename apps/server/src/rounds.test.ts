@@ -57,11 +57,11 @@ function harness(
   const gate = { hold: false };
   const routes: Record<string, Answer> = {
     'https://store-site-backend-static-ipv4.ak.epicgames.com/': () =>
-      new Response(fixture('epic-free-games-2026-12-14.json')),
+      new Response(fixture('epic-free-games-constructed.json')),
     'https://store.steampowered.com/search/':
-      options.steam ?? (() => new Response(fixture('steam-search-empty-2026-12-14.json'))),
-    'https://www.gog.com/en/': () => new Response(fixture('gog-home-2026-12-14.html')),
-    'https://www.gamerpower.com/': () => new Response(fixture('gamerpower-2026-12-14.json')),
+      options.steam ?? (() => new Response(fixture('steam-search-empty-constructed.json'))),
+    'https://www.gog.com/en/': () => new Response(fixture('gog-home-constructed.html')),
+    'https://www.gamerpower.com/': () => new Response(fixture('gamerpower-constructed.json')),
   };
   const fakeFetch = (async (input: string | URL | Request) => {
     const url = String(input);
@@ -127,7 +127,7 @@ describe('rounds over the API', () => {
     expect(burrow.offers).toEqual([
       expect.objectContaining({
         store: 'epic',
-        title: 'Skull and Bones Deluxe Edition',
+        title: 'Copperleaf Chronicles Deluxe Edition',
         price: { amount: 3999, currency: 'USD', source: 'gamerpower' },
       }),
     ]);
@@ -249,8 +249,8 @@ describe('rounds over the API', () => {
     const owned = page('steam-app-owned-constructed.html');
     const tab = new FakePage(
       {
-        'https://store.steampowered.com/app/357070/UBERMOSH/': [{ html: free }, { html: owned }],
-        'https://store.steampowered.com/sub/66335/': { html: owned },
+        'https://store.steampowered.com/app/400001/Lantern_Row/': [{ html: free }, { html: owned }],
+        'https://store.steampowered.com/sub/500001/': { html: owned },
       },
       { sendFreeLicense: () => 'sent' },
     );
@@ -280,7 +280,7 @@ describe('rounds over the API', () => {
     expect(kinds).toContain('claims_done');
     expect(kinds).toContain('claim_owned');
     expect(
-      burrow.offers.find((offer: { storeOfferId: string }) => offer.storeOfferId === 'app/357070').claim,
+      burrow.offers.find((offer: { storeOfferId: string }) => offer.storeOfferId === 'app/400001').claim,
     ).toMatchObject({
       result: 'claimed',
     });

@@ -23,11 +23,11 @@ function fakeFetch(routes: Record<string, Route>) {
 const ok = (body: string) => () => new Response(body, { status: 200 });
 
 const allStores = {
-  'https://store-site-backend-static-ipv4.ak.epicgames.com/': ok(fixture('epic-free-games-2026-12-14.json')),
+  'https://store-site-backend-static-ipv4.ak.epicgames.com/': ok(fixture('epic-free-games-constructed.json')),
   'https://store.steampowered.com/search/': ok(fixture('steam-search-free-constructed.json')),
   'https://www.gog.com/en/': ok(fixture('gog-home-giveaway-constructed.html')),
-  'https://catalog.gog.com/': ok(fixture('gog-catalog-2026-12-14.json')),
-  'https://www.gamerpower.com/': ok(fixture('gamerpower-2026-12-14.json')),
+  'https://catalog.gog.com/': ok(fixture('gog-catalog-constructed.json')),
+  'https://www.gamerpower.com/': ok(fixture('gamerpower-constructed.json')),
 };
 
 describe('discover', () => {
@@ -44,7 +44,7 @@ describe('discover', () => {
     const epic = readings[0]!.offers[0]!;
     expect(epic.price).toEqual({ amount: 3999, currency: 'USD', source: 'gamerpower' });
     expect(readings[1]!.offers).toHaveLength(2);
-    // Dead Age 2 is in neither the catalog answer nor GamerPower's list: no price, no guess.
+    // Thornwick Hollow is in neither the catalog answer nor GamerPower's list: no price, no guess.
     expect(readings[2]!.offers[0]!.price).toBeNull();
   });
 
@@ -56,13 +56,13 @@ describe('discover', () => {
     );
     const { fetch, asked } = fakeFetch({
       'https://store.steampowered.com/search/': ok(JSON.stringify(search)),
-      'https://store.steampowered.com/api/appdetails': ok(fixture('steam-appdetails-2026-12-14.json')),
+      'https://store.steampowered.com/api/appdetails': ok(fixture('steam-appdetails-constructed.json')),
       'https://www.gamerpower.com/': ok('[]'),
     });
     const [steam] = await discover({ stores: ['steam'], country: 'ES', fetch, now });
     expect(steam!.offers[0]!.price).toEqual({ amount: 499, currency: 'EUR', source: 'store' });
     expect(asked.filter((url) => url.includes('appdetails'))).toEqual([
-      'https://store.steampowered.com/api/appdetails?appids=357070&cc=es&filters=price_overview',
+      'https://store.steampowered.com/api/appdetails?appids=400001&cc=es&filters=price_overview',
     ]);
   });
 

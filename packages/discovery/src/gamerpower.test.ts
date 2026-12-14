@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GAMERPOWER_URL, findWorth, parseGamerPower } from './gamerpower';
 
 const entries = parseGamerPower(
-  JSON.parse(readFileSync(new URL('../fixtures/gamerpower-2026-12-14.json', import.meta.url), 'utf8')),
+  JSON.parse(readFileSync(new URL('../fixtures/gamerpower-constructed.json', import.meta.url), 'utf8')),
 );
 
 describe('GamerPower', () => {
@@ -11,28 +11,28 @@ describe('GamerPower', () => {
     expect(GAMERPOWER_URL).toBe('https://www.gamerpower.com/api/giveaways?type=game');
   });
 
-  it('reads the real list', () => {
-    expect(entries.length).toBe(20);
+  it('reads the list', () => {
+    expect(entries.length).toBe(6);
     expect(entries).toContainEqual({
-      title: 'Skull and Bones Deluxe Edition',
+      title: 'Copperleaf Chronicles Deluxe Edition',
       platforms: ['PC', 'Epic Games Store'],
       worth: { amount: 3999, currency: 'USD', source: 'gamerpower' },
     });
   });
 
   it('finds the worth of a game in the same store with the same title', () => {
-    expect(findWorth(entries, 'epic', 'Skull and Bones Deluxe Edition')).toEqual({
+    expect(findWorth(entries, 'epic', 'Copperleaf Chronicles Deluxe Edition')).toEqual({
       amount: 3999,
       currency: 'USD',
       source: 'gamerpower',
     });
-    expect(findWorth(entries, 'epic', 'SKULL AND BONES – Deluxe Edition')).not.toBeNull();
+    expect(findWorth(entries, 'epic', 'COPPERLEAF CHRONICLES – Deluxe Edition')).not.toBeNull();
   });
 
   it('does not take a price from another store or a similar title', () => {
-    expect(findWorth(entries, 'steam', 'Skull and Bones Deluxe Edition')).toBeNull();
-    expect(findWorth(entries, 'epic', 'Zi 2')).toBeNull();
-    expect(findWorth(entries, 'epic', 'Skull and Bones')).toBeNull();
+    expect(findWorth(entries, 'steam', 'Copperleaf Chronicles Deluxe Edition')).toBeNull();
+    expect(findWorth(entries, 'epic', 'Fen 2')).toBeNull();
+    expect(findWorth(entries, 'epic', 'Copperleaf Chronicles')).toBeNull();
   });
 
   it('gives no price for a worth it cannot read', () => {

@@ -3,9 +3,9 @@ import { FakePage, page } from './fake-page';
 import { NO_PACE } from './page';
 import { checkSteamSession, claimSteamGame, readSteamPage, steamPrecheck, STEAM_STORE_URL } from './steam';
 
-const APP = 'https://store.steampowered.com/app/620/Portal_2/';
-const offer = { storeOfferId: 'app/620', url: APP };
-const paid = page('steam-app-paid-signed-out-2026-12-14.html');
+const APP = 'https://store.steampowered.com/app/400001/Lantern_Row/';
+const offer = { storeOfferId: 'app/400001', url: APP };
+const paid = page('steam-app-paid-signed-out-constructed.html');
 const free = page('steam-app-free-signed-in-constructed.html');
 const owned = page('steam-app-owned-constructed.html');
 const ageCheck = page('steam-agecheck-constructed.html');
@@ -16,7 +16,7 @@ const paidSignedIn = paid.replace(
 );
 
 describe('readSteamPage', () => {
-  it('reads a real signed-out page: no session, nothing owned, nothing free', () => {
+  it('reads a signed-out page: no session, nothing owned, nothing free', () => {
     expect(readSteamPage(APP, paid)).toEqual({
       kind: 'store',
       session: { state: 'out' },
@@ -29,14 +29,14 @@ describe('readSteamPage', () => {
   it('finds the free package and the account on a free-to-keep page', () => {
     expect(readSteamPage(APP, free)).toMatchObject({
       session: { state: 'in', account: 'BunnyTester' },
-      freeSubId: 7877,
+      freeSubId: 600001,
       owned: false,
     });
   });
 
   it('never takes a free-looking block whose form fills the cart', () => {
     const cart = free.replace(
-      'https://store.steampowered.com/freelicense/addfreelicense/7877',
+      'https://store.steampowered.com/freelicense/addfreelicense/600001',
       'https://store.steampowered.com/cart/addtocart?redirect=1',
     );
     expect(readSteamPage(APP, cart)).toMatchObject({ freeSubId: null, freeWithoutLicenseForm: true });
@@ -51,8 +51,12 @@ describe('readSteamPage', () => {
   });
 
   it('knows the login page, the age check and a verification', () => {
-    expect(readSteamPage('https://store.steampowered.com/login/?redir=app%2F620', paid).kind).toBe('login');
-    expect(readSteamPage('https://store.steampowered.com/agecheck/app/620/', ageCheck).kind).toBe('agecheck');
+    expect(readSteamPage('https://store.steampowered.com/login/?redir=app%2F400001', paid).kind).toBe(
+      'login',
+    );
+    expect(readSteamPage('https://store.steampowered.com/agecheck/app/400001/', ageCheck).kind).toBe(
+      'agecheck',
+    );
     expect(readSteamPage(APP, verification)).toMatchObject({
       kind: 'verification',
       session: { state: 'verification' },
@@ -84,7 +88,7 @@ describe('claimSteamGame', () => {
       session: { state: 'in', account: 'BunnyTester' },
       outcome: { result: 'claimed', reason: null },
     });
-    expect(tab.calls).toEqual([{ name: 'sendFreeLicense', args: [7877] }]);
+    expect(tab.calls).toEqual([{ name: 'sendFreeLicense', args: [600001] }]);
     expect(tab.visits).toEqual([APP, APP]);
   });
 
@@ -114,7 +118,7 @@ describe('claimSteamGame', () => {
   it('stops for the person when signed out, sent to the login page or stopped by a check', async () => {
     for (const screen of [
       { html: paid },
-      { url: 'https://store.steampowered.com/login/?redir=app%2F620', html: paid },
+      { url: 'https://store.steampowered.com/login/?redir=app%2F400001', html: paid },
       { html: verification },
     ]) {
       const tab = new FakePage({ [APP]: screen });
@@ -141,7 +145,10 @@ describe('claimSteamGame', () => {
   it('answers the age check once and claims on the page it leads to', async () => {
     const tab = new FakePage(
       {
-        [APP]: [{ url: 'https://store.steampowered.com/agecheck/app/620/', html: ageCheck }, { html: owned }],
+        [APP]: [
+          { url: 'https://store.steampowered.com/agecheck/app/400001/', html: ageCheck },
+          { html: owned },
+        ],
       },
       {
         passAgeCheck: () => {
@@ -156,7 +163,7 @@ describe('claimSteamGame', () => {
   });
 
   it('gives up when the age check comes back after it was answered', async () => {
-    const check = { url: 'https://store.steampowered.com/agecheck/app/620/', html: ageCheck };
+    const check = { url: 'https://store.steampowered.com/agecheck/app/400001/', html: ageCheck };
     const tab = new FakePage({ [APP]: check }, { passAgeCheck: () => 'sent' });
     expect((await claimSteamGame(tab, offer, NO_PACE)).outcome).toEqual({
       result: 'failed',
