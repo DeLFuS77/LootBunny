@@ -18,6 +18,7 @@ import {
 import type { StoreBrowser } from './browser';
 import type { Config } from './config';
 import type { Db } from './db';
+import { SettingsError, readSettings, writeSettings } from './settings';
 
 export interface AppDeps {
   db: Db;
@@ -64,7 +65,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     bodyLimit: 64 * 1024,
   });
 
-  const sessionDays = () => 30;
+  const sessionDays = () => readSettings(db).sessionDays;
 
   const startSession = (reply: FastifyReply) => {
     const session = createSession(db, now(), sessionDays());
@@ -152,6 +153,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       endSession(db, request.cookies[SESSION_COOKIE]);
       reply.clearCookie(SESSION_COOKIE, { path: '/' });
       return { ok: true };
+    });
+
+    app.get('/api/settings', async () => readSettings(db));
+
+    app.put('/api/settings', async (request, reply) => {
+      try {
+        return writeSettings(db, request.body);
+      } catch (error) {
+        if (error instanceof SettingsError) {
+          return fail(reply, 400, 'invalid_settings', error.message, { field: error.field });
+        }
+        throw error;
+      }
     });
   });
 

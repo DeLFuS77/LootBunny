@@ -1,7 +1,9 @@
+import type { StoreId } from '@lootbunny/core';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach } from 'vitest';
+import type { StoreBrowser } from './browser';
 
 const created: string[] = [];
 
@@ -26,4 +28,13 @@ export function cookieFrom(response: { cookies: Array<{ name: string; value: str
   const cookie = response.cookies.find((entry) => entry.name === 'lb_session');
   if (!cookie) throw new Error('The response did not set the session cookie.');
   return cookie.value;
+}
+
+/** A browser that is never open, for tests that are not about it. */
+export function idleBrowser(): StoreBrowser {
+  return {
+    open: async () => {},
+    close: async () => {},
+    current: (): StoreId | null => null,
+  };
 }

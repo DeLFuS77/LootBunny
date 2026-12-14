@@ -1,22 +1,12 @@
 import { join } from 'node:path';
-import type { StoreId } from '@lootbunny/core';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app';
 import { isSessionValid } from './auth';
-import type { StoreBrowser } from './browser';
 import { openDb } from './db';
-import { cookieFrom, tempDir } from './testing';
+import { cookieFrom, idleBrowser, tempDir } from './testing';
 
 const PASSWORD = 'correct horse battery';
 const DAY = 24 * 60 * 60 * 1000;
-
-export function idleBrowser(): StoreBrowser {
-  return {
-    open: async () => {},
-    close: async () => {},
-    current: (): StoreId | null => null,
-  };
-}
 
 function harness() {
   const dir = tempDir();
