@@ -8,7 +8,9 @@ PGID="${PGID:-100}"
 if [ "$(id -u)" = "0" ]; then
   if ! getent group "$PGID" >/dev/null; then groupadd -g "$PGID" lootbunny; fi
   if ! getent passwd "$PUID" >/dev/null; then
-    useradd -u "$PUID" -g "$PGID" -d /home/lootbunny -m -s /usr/sbin/nologin lootbunny
+    # Unraid uses 99:100, below the range useradd expects for people: widen it, quietly.
+    useradd -K UID_MIN=1 -K UID_MAX=2147483646 -u "$PUID" -g "$PGID" -d /home/lootbunny -m \
+      -s /usr/sbin/nologin lootbunny
   fi
   # Not fatal: a read-only or foreign-owned folder is reported clearly by LootBunny itself.
   chown "$PUID:$PGID" "$LOOTBUNNY_CONFIG" 2>/dev/null || true
