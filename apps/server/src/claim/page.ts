@@ -70,11 +70,15 @@ export async function fetchInPage(page: StorePage, address: string): Promise<Pag
     : { status: 0, url: address, redirected: false, body: '' };
 }
 
-/** A check that stands between the person and the store: Cloudflare or a store's own. */
+/**
+ * A check that stands between the person and the store: Cloudflare or a store's own. Only the
+ * check page's own marks count: a store page may name Cloudflare's domain, for example in its
+ * cookie list, or carry a Turnstile box on a form, without stopping anyone.
+ */
 export function isVerificationPage(html: string): boolean {
   return (
     /<title>\s*(Just a moment|Attention Required|One more step)/i.test(html) ||
-    /challenges\.cloudflare\.com|cf-chl-|id="challenge-form"/i.test(html)
+    /cf-chl-|id="challenge-form"|\/cdn-cgi\/challenge-platform\//i.test(html)
   );
 }
 

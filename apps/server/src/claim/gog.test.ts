@@ -12,7 +12,7 @@ import {
   readGogClaim,
   readGogStatus,
 } from './gog';
-import { NO_PACE, type PageAnswer } from './page';
+import { isVerificationPage, NO_PACE, type PageAnswer } from './page';
 
 const discoveryFixture = (name: string) =>
   readFileSync(new URL(`../../../../packages/discovery/fixtures/${name}`, import.meta.url), 'utf8');
@@ -170,6 +170,20 @@ describe('claimGogGiveaway', () => {
       outcome: null,
     });
     expect(tab.calls).toEqual([]);
+  });
+
+  it('does not take the cookie list naming Cloudflare for a verification', async () => {
+    // Seen on gog.com in Firefox: the cookie declaration lists Turnstile's cookie by its domain.
+    const cookies =
+      '<table><tr><td class="CookieDeclarationTableCell">cf.turnstile.u</td>' +
+      '<td class="CookieDeclarationTableCell">challenges.cloudflare.com</td></tr></table>';
+    const home = homeWithout.replace('</body>', `${cookies}</body>`);
+    expect(isVerificationPage(home)).toBe(false);
+    const tab = new FakePage(
+      { [GOG_HOME_URL]: { html: home } },
+      { pageFetch: (url: unknown) => (url === GOG_STATUS_URL ? answer(401, '') : answer(404, '')) },
+    );
+    expect(await checkGogSession(tab, NO_PACE)).toEqual({ state: 'out' });
   });
 
   it('reads a sign-out on the claim itself as the session ending', async () => {
