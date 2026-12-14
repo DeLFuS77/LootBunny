@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildApp } from './app';
+import { buildApp, type AppDeps } from './app';
+import type { StoreBrowser } from './browser';
+import { FakePage, page } from './claim/fake-page';
+import { NO_PACE } from './claim/page';
 import { openDb } from './db';
 import { nextRunAt } from './rounds';
 import { cookieFrom, idleBrowser, tempDir } from './testing';
@@ -43,7 +46,9 @@ describe('nextRunAt', () => {
 
 type Answer = () => Response | Promise<Response>;
 
-function harness(options: { auto?: boolean; steam?: Answer } = {}) {
+function harness(
+  options: { auto?: boolean; steam?: Answer; browser?: StoreBrowser; claiming?: AppDeps['claiming'] } = {},
+) {
   const dir = tempDir();
   const db = openDb(join(dir, 'lootbunny.db'));
   const clock = { now: new Date('2026-12-14T12:00:00Z') };
@@ -69,7 +74,8 @@ function harness(options: { auto?: boolean; steam?: Answer } = {}) {
   const app = buildApp({
     db,
     config: { configDir: dir, port: 0, vncHost: '127.0.0.1', vncPort: 1 },
-    browser: idleBrowser(),
+    browser: options.browser ?? idleBrowser(),
+    claiming: options.claiming ?? false,
     now: () => clock.now,
     logStream: { write: () => {} },
     discoveryFetch: fakeFetch,
@@ -235,6 +241,52 @@ describe('rounds over the API', () => {
       events: [],
       lastRunAt: null,
       running: false,
+    });
+  });
+
+  it('claims after discovering, and keeps both in the run row and in the latest events', async () => {
+    const free = page('steam-app-free-signed-in-constructed.html');
+    const owned = page('steam-app-owned-constructed.html');
+    const tab = new FakePage(
+      {
+        'https://store.steampowered.com/app/357070/UBERMOSH/': [{ html: free }, { html: owned }],
+        'https://store.steampowered.com/sub/66335/': { html: owned },
+      },
+      { sendFreeLicense: () => 'sent' },
+    );
+    const browser: StoreBrowser = {
+      ...idleBrowser(),
+      openForClaim: async () => ({ page: tab, close: async () => {} }),
+    };
+    const { inject, login, settle, db } = harness({
+      browser,
+      claiming: { pace: NO_PACE },
+      steam: () => new Response(fixture('steam-search-free-constructed.json')),
+    });
+    const session = await login();
+    await inject('PUT', '/api/settings', session, { stores: { gog: false } });
+    await inject('POST', '/api/rounds', session);
+    await settle(session);
+
+    const run = db.prepare('SELECT results FROM runs ORDER BY id DESC LIMIT 1').get() as { results: string };
+    expect(JSON.parse(run.results).steam).toMatchObject({
+      status: 'ok',
+      offers: 2,
+      claims: { claimed: 1, owned: 1, session: 'ok' },
+    });
+    const burrow = (await inject('GET', '/api/burrow', session)).json();
+    const kinds = burrow.events.map((event: { kind: string }) => event.kind);
+    expect(kinds[0]).toBe('round_finished');
+    expect(kinds).toContain('claims_done');
+    expect(kinds).toContain('claim_owned');
+    expect(
+      burrow.offers.find((offer: { storeOfferId: string }) => offer.storeOfferId === 'app/357070').claim,
+    ).toMatchObject({
+      result: 'claimed',
+    });
+    expect(burrow.stores.find((store: { id: string }) => store.id === 'steam')).toMatchObject({
+      state: 'ok',
+      accountName: 'BunnyTester',
     });
   });
 });

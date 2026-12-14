@@ -1,0 +1,244 @@
+import type { StoreId } from '@lootbunny/core';
+import { BrowserBusyError, type StoreBrowser } from '../browser';
+import type { Db } from '../db';
+import { readSettings } from '../settings';
+import { pendingOffers, recordClaim, type ClaimOutcome, type PendingOffer } from './claims';
+import type { ClaimSession, StorePage } from './driver';
+import { checkGogSession, claimGogGiveaway } from './gog';
+import { REAL_PACE, type GameClaim, type Pace } from './page';
+import { recordSession, sessionCheckedAt, type SessionSignal } from './state';
+import { checkSteamSession, claimSteamGame, steamPrecheck } from './steam';
+
+/** The stores this step claims in. */
+export const CLAIM_STORES = ['steam', 'gog'] as const satisfies readonly StoreId[];
+export type ClaimStore = (typeof CLAIM_STORES)[number];
+
+const DAY = 24 * 3_600_000;
+/** Games one store claims in one round; the rest wait for the next. */
+export const GAMES_PER_ROUND = 3;
+
+export interface StoreClaimSummary {
+  claimed: number;
+  owned: number;
+  failed: number;
+  skipped: number;
+  session: string;
+  postponed?: boolean;
+}
+
+export interface ClaimerDeps {
+  db: Db;
+  browser: StoreBrowser;
+  now: () => Date;
+  log: { info(message: string): void; error(object: object, message: string): void };
+  pace?: Pace;
+  /** How long one store may hold the browser in a round. */
+  storeTimeoutMs?: number;
+}
+
+interface StoreAdapter {
+  claim(page: StorePage, offer: PendingOffer, pace: Pace, now: Date): Promise<GameClaim>;
+  check(page: StorePage, pace: Pace): Promise<SessionSignal>;
+}
+
+const ADAPTERS: Record<ClaimStore, StoreAdapter> = {
+  steam: { claim: (page, offer, pace) => claimSteamGame(page, offer, pace), check: checkSteamSession },
+  gog: {
+    claim: (page, offer, pace, now) => claimGogGiveaway(page, offer, pace, now),
+    check: checkGogSession,
+  },
+};
+
+class TimedOut extends Error {}
+
+/**
+ * Claims in Steam and GOG after a round's discovery, one store at a time, each with the browser for
+ * at most a few minutes. Only one claim or session look runs at a time.
+ */
+export class Claimer {
+  private busyWith: ClaimStore | null = null;
+  private readonly pace: Pace;
+  private readonly timeoutMs: number;
+
+  constructor(private readonly deps: ClaimerDeps) {
+    this.pace = deps.pace ?? REAL_PACE;
+    this.timeoutMs = deps.storeTimeoutMs ?? 4 * 60_000;
+  }
+
+  /** The store being claimed in or looked at right now. */
+  active(): ClaimStore | null {
+    return this.busyWith;
+  }
+
+  /** The claim part of a round. Never throws: a store that fails is told in its state. */
+  async runRound(runId: number | null): Promise<Partial<Record<ClaimStore, StoreClaimSummary>>> {
+    const settings = readSettings(this.deps.db);
+    const results: Partial<Record<ClaimStore, StoreClaimSummary>> = {};
+    for (const store of CLAIM_STORES) {
+      if (!settings.stores[store]) continue;
+      try {
+        results[store] = await this.runStore(store, runId, settings.steamMinReview);
+      } catch (error) {
+        this.deps.log.error({ err: error }, `Claiming in ${store} failed`);
+      }
+    }
+    return results;
+  }
+
+  /** A session look on its own, as after the person closes the remote screen. */
+  async checkSession(store: ClaimStore): Promise<void> {
+    if (this.busyWith) return;
+    if (!readSettings(this.deps.db).stores[store]) return;
+    try {
+      await this.withBrowser(store, async (page) => {
+        this.applySession(store, await ADAPTERS[store].check(page, this.pace));
+      });
+    } catch (error) {
+      if (!(error instanceof BrowserBusyError))
+        this.deps.log.error({ err: error }, `Checking ${store} failed`);
+    }
+  }
+
+  private async runStore(
+    store: ClaimStore,
+    runId: number | null,
+    minReview: number,
+  ): Promise<StoreClaimSummary> {
+    const summary: StoreClaimSummary = { claimed: 0, owned: 0, failed: 0, skipped: 0, session: 'unchanged' };
+    const claimedTitles: string[] = [];
+    const save = (offer: PendingOffer, outcome: ClaimOutcome, extra: Record<string, unknown> = {}) => {
+      const saved = recordClaim(this.deps.db, offer.id, outcome, runId, this.deps.now());
+      summary[saved.outcome.result] += 1;
+      if (!saved.changed) return;
+      const data = { offerId: offer.id, title: offer.title, reason: saved.outcome.reason, ...extra };
+      if (saved.outcome.result === 'claimed') claimedTitles.push(offer.title);
+      else this.event(`claim_${saved.outcome.result}`, store, data);
+    };
+
+    const toClaim: PendingOffer[] = [];
+    for (const offer of pendingOffers(this.deps.db, store, this.deps.now())) {
+      const skip = store === 'steam' ? steamPrecheck(offer, minReview) : null;
+      if (skip)
+        save(
+          offer,
+          skip,
+          skip.reason === 'low_reviews' ? { review: offer.reviewPercent, min: minReview } : {},
+        );
+      else toClaim.push(offer);
+    }
+
+    const lastLook = sessionCheckedAt(this.deps.db, store);
+    const dailyLookDue = !lastLook || this.deps.now().getTime() - lastLook.getTime() >= DAY;
+    if (toClaim.length === 0 && !dailyLookDue) return summary;
+
+    if (this.deps.browser.current() || this.deps.browser.claiming()) {
+      summary.postponed = true;
+      if (toClaim.length > 0) this.eventOnce('store_postponed', store, {});
+      return summary;
+    }
+
+    try {
+      await this.withBrowser(store, async (page, stillOn) => {
+        let session: SessionSignal | null = null;
+        for (const [index, offer] of toClaim.slice(0, GAMES_PER_ROUND).entries()) {
+          if (index > 0) await this.pace.between();
+          const claim = await ADAPTERS[store].claim(page, offer, this.pace, this.deps.now());
+          if (!stillOn()) return;
+          session = claim.session.state === 'unknown' && session ? session : claim.session;
+          if (!claim.outcome) break;
+          save(offer, claim.outcome);
+        }
+        if (!session) session = await ADAPTERS[store].check(page, this.pace);
+        if (!stillOn()) return;
+        summary.session = this.applySession(store, session);
+      });
+    } catch (error) {
+      if (error instanceof BrowserBusyError) {
+        summary.postponed = true;
+      } else if (error instanceof TimedOut) {
+        summary.session = this.applySession(store, {
+          state: 'error',
+          reason: 'timeout',
+          detail: error.message,
+        });
+      } else {
+        this.deps.log.error({ err: error }, `The browser for ${store} failed`);
+        summary.session = this.applySession(store, {
+          state: 'error',
+          reason: 'browser_failed',
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      }
+    } finally {
+      if (claimedTitles.length > 0) this.event('claims_done', store, { titles: claimedTitles });
+    }
+    return summary;
+  }
+
+  /**
+   * Lends the store's browser to some work, for at most the store's time. Firefox is closed
+   * whatever happens; work that outlives its time sees stillOn() turn false and saves nothing more.
+   */
+  private async withBrowser(
+    store: ClaimStore,
+    work: (page: StorePage, stillOn: () => boolean) => Promise<void>,
+  ): Promise<void> {
+    this.busyWith = store;
+    let session: ClaimSession | null = null;
+    let on = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          on = false;
+          reject(new TimedOut(`${store} took longer than ${Math.round(this.timeoutMs / 1000)} s.`));
+        }, this.timeoutMs);
+      });
+      timeout.catch(() => {});
+      const opened = this.deps.browser.openForClaim(store, 'about:blank');
+      opened.then(
+        (value) => {
+          session = value;
+          if (!on) void value.close();
+        },
+        () => {},
+      );
+      const ready = await Promise.race([opened, timeout]);
+      await Promise.race([work(ready.page, () => on), timeout]);
+    } finally {
+      on = false;
+      clearTimeout(timer);
+      await (session as ClaimSession | null)?.close().catch(() => {});
+      this.busyWith = null;
+    }
+  }
+
+  /** Saves a session look and tells its change once. Gives the state the store has now. */
+  private applySession(store: ClaimStore, signal: SessionSignal): string {
+    const change = recordSession(this.deps.db, store, signal, this.deps.now());
+    const changed = change.after !== change.before || change.reason !== change.reasonBefore;
+    if (signal.state === 'unknown')
+      this.deps.log.info(`Could not tell the ${store} session: ${signal.detail}`);
+    if (signal.state === 'error') this.deps.log.info(`${store}: ${signal.detail}`);
+    if (changed) {
+      if (change.after === 'ok') this.event('store_session_ok', store, {});
+      else if (change.after === 'needs_you') this.event('store_needs_you', store, { reason: change.reason });
+      else if (change.after === 'error') this.event('store_session_error', store, { reason: change.reason });
+    }
+    return change.after;
+  }
+
+  private event(kind: string, store: StoreId, data: object): void {
+    this.deps.db
+      .prepare('INSERT INTO events (at, kind, store, data) VALUES (?, ?, ?, ?)')
+      .run(this.deps.now().getTime(), kind, store, JSON.stringify(data));
+  }
+
+  /** Told again only after something else about this store was told. */
+  private eventOnce(kind: string, store: StoreId, data: object): void {
+    const last = this.deps.db
+      .prepare('SELECT kind FROM events WHERE store = ? ORDER BY at DESC, id DESC LIMIT 1')
+      .get(store) as { kind: string } | undefined;
+    if (last?.kind !== kind) this.event(kind, store, data);
+  }
+}

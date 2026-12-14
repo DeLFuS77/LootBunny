@@ -23,6 +23,8 @@ import type { Config } from './config';
 import type { Db } from './db';
 import { readBurrow } from './burrow';
 import { registerRemote } from './remote';
+import type { Pace } from './claim/page';
+import { Claimer, CLAIM_STORES, type ClaimStore } from './claim/run';
 import { Rounds } from './rounds';
 import { SettingsError, readSettings, writeSettings } from './settings';
 
@@ -41,6 +43,11 @@ export interface AppDeps {
   discoveryFetch?: typeof fetch;
   /** Whether rounds run on the schedule (and a first one at start). On unless a test turns it off. */
   autoRounds?: boolean;
+  /**
+   * Claims in Steam and GOG after each round. main.ts turns it on; tests that are not about claiming
+   * leave it off, and the others give their own waits.
+   */
+  claiming?: boolean | { pace?: Pace; storeTimeoutMs?: number };
 }
 
 /** How LootBunny names itself to the stores. */
@@ -84,15 +91,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   const sessionDays = () => readSettings(db).sessionDays;
 
+  const log = {
+    info: (message: string) => app.log.info(message),
+    error: (object: object, message: string) => app.log.error(object, message),
+  };
+  const claimer = deps.claiming
+    ? new Claimer({
+        db,
+        browser: deps.browser,
+        now,
+        log,
+        ...(typeof deps.claiming === 'object' ? deps.claiming : {}),
+      })
+    : null;
+
   const rounds = new Rounds({
     db,
     fetch: deps.discoveryFetch ?? fetch,
     now,
-    log: {
-      info: (message) => app.log.info(message),
-      error: (object, message) => app.log.error(object, message),
-    },
+    log,
     userAgent: USER_AGENT,
+    ...(claimer ? { claim: (runId: number) => claimer.runRound(runId) } : {}),
   });
 
   const startSession = (reply: FastifyReply) => {
@@ -237,11 +256,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
 
     app.post('/api/remote/close', async () => {
+      const store = deps.browser.current();
       await deps.browser.close();
+      // After the person signs in or passes a check, the store shows its new state at once.
+      if (claimer && store && (CLAIM_STORES as readonly string[]).includes(store) && !rounds.running()) {
+        void claimer.checkSession(store as ClaimStore);
+      }
       return { ok: true };
     });
 
-    app.get('/api/burrow', async () => readBurrow(db, rounds, now()));
+    app.get('/api/burrow', async () => readBurrow(db, rounds, now(), claimer));
 
     app.post('/api/rounds', async (_request, reply) => {
       const id = rounds.start('manual');
