@@ -17,3 +17,4 @@ Answers the store readers are tested against. Each file name ends with the date 
 | `gog-home-2026-12-14.html` | real, trimmed | `www.gog.com/en/`: only the `gogcom-store-state` block, and in it only the `sections.*` entries (no giveaway that day) |
 | `gog-home-giveaway-constructed.html` | constructed | the real page above with a `GIVEAWAY_SECTION` added, in the shape GOG used for its Dead Age 2 giveaway (30-11-2026) as recorded by spin311's Free Game Claimer tests |
 | `gog-catalog-2026-12-14.json` | real | `catalog.gog.com/v1/catalog?limit=2&query=like:witcher&order=desc:score&productType=in:game,pack&countryCode=ES&locale=en-US&currencyCode=EUR` |
+| `gamerpower-2026-12-14.json` | real | `www.gamerpower.com/api/giveaways?type=game` |
