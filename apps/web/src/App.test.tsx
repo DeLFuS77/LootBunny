@@ -220,6 +220,23 @@ describe('settings', () => {
     expect(screen.getByText('Now: 70% positive reviews')).toBeInTheDocument();
   });
 
+  it('still saves the score when the person leaves Settings right after moving it', async () => {
+    const server = signedIn({
+      'PUT /api/settings': (body) => ({ body: { ...SETTINGS, ...(body as object) } }),
+    });
+    window.history.replaceState(null, '', '/settings');
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Minimum Steam score'), { target: { value: '70' } });
+    await userEvent
+      .setup()
+      .click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Stores' }));
+    await waitFor(() =>
+      expect(server.calls.filter((call) => call.method === 'PUT').at(-1)?.body).toEqual({
+        steamMinReview: 70,
+      }),
+    );
+  });
+
   it('saves a store switch', async () => {
     const server = signedIn({
       'PUT /api/settings': (body) => ({

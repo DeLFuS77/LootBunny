@@ -30,8 +30,8 @@ export function Settings({
   const [times, setTimes] = useState(settings.schedule.times.join(', '));
   const [country, setCountry] = useState(settings.country);
   const sliderTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => () => clearTimeout(sliderTimer.current), []);
+  /** A slider value waiting for the person to stop moving it. Never dropped: see below. */
+  const pendingSlider = useRef<number | null>(null);
 
   const apply = async (patch: SettingsPatch) => {
     setSave({ kind: 'saving' });
@@ -51,10 +51,23 @@ export function Settings({
     }
   };
 
+  const flushSlider = () => {
+    clearTimeout(sliderTimer.current);
+    const value = pendingSlider.current;
+    pendingSlider.current = null;
+    if (value !== null) void apply({ steamMinReview: value });
+  };
+  const flushRef = useRef(flushSlider);
+  flushRef.current = flushSlider;
+
+  // Leaving Settings right after moving the slider still saves it.
+  useEffect(() => () => flushRef.current(), []);
+
   const onSlider = (value: number) => {
     setMinReview(value);
+    pendingSlider.current = value;
     clearTimeout(sliderTimer.current);
-    sliderTimer.current = setTimeout(() => void apply({ steamMinReview: value }), SLIDER_DELAY_MS);
+    sliderTimer.current = setTimeout(flushSlider, SLIDER_DELAY_MS);
   };
 
   const scheduleChoice = settings.schedule.mode === 'times' ? 'times' : String(settings.schedule.hours);
