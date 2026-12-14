@@ -24,11 +24,19 @@ const SETTINGS: Settings = {
   language: 'en',
 };
 
+const ROW = {
+  stateReason: null,
+  stateSince: null,
+  accountName: null,
+  sessionCheckedAt: null,
+  browserOpen: false,
+  claiming: false,
+};
 const STORES: StoreRow[] = [
-  { id: 'epic', enabled: true, state: 'unknown', browserOpen: false },
-  { id: 'steam', enabled: true, state: 'ok', browserOpen: false },
-  { id: 'gog', enabled: true, state: 'unknown', browserOpen: false },
-  { id: 'prime', enabled: false, state: 'error', browserOpen: false },
+  { id: 'epic', enabled: true, state: 'unknown', ...ROW },
+  { id: 'steam', enabled: true, state: 'ok', ...ROW },
+  { id: 'gog', enabled: true, state: 'unknown', ...ROW },
+  { id: 'prime', enabled: false, state: 'error', ...ROW },
 ];
 
 type Handler = (body: unknown) => { status?: number; body: unknown };
@@ -323,6 +331,50 @@ describe('stores', () => {
     expect(screen.getByText('Turned off in Settings.')).toBeInTheDocument();
   });
 
+  it('says why a store needs the person, and what its session is', async () => {
+    const at = new Date(2026, 11, 14, 13, 30).getTime();
+    signedIn({
+      'GET /api/stores': () => ({
+        body: [
+          { ...STORES[0], state: 'unknown' },
+          {
+            ...STORES[1],
+            state: 'ok',
+            accountName: 'BunnyTester',
+            sessionCheckedAt: Date.now() - 2 * 3_600_000,
+          },
+          { ...STORES[2], state: 'needs_you', stateReason: 'verification', stateSince: at },
+          { ...STORES[3], enabled: true, state: 'error', stateReason: 'session_unknown' },
+        ],
+      }),
+    });
+    window.history.replaceState(null, '', '/stores');
+    render(<App />);
+    expect(
+      await screen.findByText('Signed in as BunnyTester. Last checked 2 hours ago.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Claiming in Epic comes in the next step. You can already sign in.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^GOG has asked for a check since /)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Open screen' })).toHaveLength(2);
+    expect(screen.getByText(/I cannot tell whether your session is still active/)).toBeInTheDocument();
+  });
+
+  it('waits while LootBunny is claiming', async () => {
+    signedIn({
+      'GET /api/stores': () => ({
+        body: [STORES[0], { ...STORES[1], claiming: true }, STORES[2], STORES[3]],
+      }),
+    });
+    window.history.replaceState(null, '', '/stores');
+    render(<App />);
+    expect(
+      await screen.findByText('LootBunny is claiming in Steam. The buttons wait until it is done.'),
+    ).toBeInTheDocument();
+    for (const button of screen.getAllByRole('button', { name: 'Sign in' })) expect(button).toBeDisabled();
+  });
+
   it('opens the remote screen when signing in to a store', async () => {
     const server = signedIn({ 'POST /api/stores/gog/login': () => ({ body: { ok: true } }) });
     window.history.replaceState(null, '', '/stores');
@@ -485,11 +537,135 @@ describe('Burrow', () => {
     expect(screen.queryByRole('link', { name: 'GamerPower' })).not.toBeInTheDocument();
   });
 
+  const CLAIMING: Burrow = {
+    ...WITH_OFFERS,
+    steamMinReview: 70,
+    offers: [
+      offer(1, {
+        store: 'steam',
+        title: 'Rustwater',
+        price: { amount: 1479, currency: 'EUR', source: 'store' },
+        claim: { result: 'claimed', reason: null, at: now },
+      }),
+      offer(2, {
+        store: 'steam',
+        title: 'Paper Kingdoms',
+        reviewPercent: 54,
+        claim: { result: 'skipped', reason: 'low_reviews', at: now },
+      }),
+      offer(3, { store: 'steam', title: 'Lantern Row', claim: { result: 'owned', reason: null, at: now } }),
+      offer(4, { store: 'gog', title: 'Moss & Ember', claim: null }),
+      offer(5, { title: 'Skull and Bones Deluxe Edition' }),
+    ] as Burrow['offers'],
+    stores: [
+      checked('epic', 'ok'),
+      checked('steam', 'ok', { state: 'ok', accountName: 'BunnyTester' }),
+      checked('gog', 'ok', { state: 'needs_you', stateReason: 'signed_out' }),
+      checked('prime', 'needs_browser'),
+    ] as Burrow['stores'],
+    events: [
+      {
+        id: 6,
+        at: now - MINUTE,
+        kind: 'round_finished',
+        store: null,
+        data: { reason: 'manual', found: 5, new: 0, claimed: 1 },
+      },
+      { id: 5, at: now - MINUTE, kind: 'store_needs_you', store: 'gog', data: { reason: 'signed_out' } },
+      { id: 4, at: now - MINUTE, kind: 'claims_done', store: 'steam', data: { titles: ['Rustwater'] } },
+      { id: 3, at: now - MINUTE, kind: 'claim_owned', store: 'steam', data: { title: 'Lantern Row' } },
+      {
+        id: 2,
+        at: now - MINUTE,
+        kind: 'claim_skipped',
+        store: 'steam',
+        data: { title: 'Paper Kingdoms', reason: 'low_reviews', review: 54, min: 70 },
+      },
+      { id: 1, at: now - MINUTE, kind: 'store_session_ok', store: 'steam', data: {} },
+    ],
+  };
+
+  it('shows what each claim came to on its card', async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: CLAIMING }) });
+    render(<App />);
+    expect(
+      await screen.findByText(
+        'I have claimed 1 in Steam. GOG needs you to sign in. Epic Games comes in the next step.',
+      ),
+    ).toBeInTheDocument();
+    const cards = within(screen.getByRole('list', { name: 'Free games' })).getAllByRole('listitem');
+    expect(within(cards[0]!).getByText('Claimed')).toHaveClass('badge', 'ok');
+    expect(within(cards[0]!).getByText('Was worth')).toBeInTheDocument();
+    expect(within(cards[1]!).getByText('Skipped')).toHaveClass('badge', 'unknown');
+    expect(within(cards[1]!).getByText('54 % positive reviews; you ask for 70 %')).toBeInTheDocument();
+    expect(within(cards[2]!).getByText('You had it')).toHaveClass('badge', 'unknown');
+    expect(within(cards[3]!).getByText('Needs you')).toHaveClass('badge', 'needs_you');
+    expect(within(cards[3]!).getByText('Sign in to GOG to claim it')).toBeInTheDocument();
+    expect(within(cards[4]!).getByText('Not claimed yet')).toBeInTheDocument();
+    expect(screen.queryByText('Error')).not.toBeInTheDocument();
+  });
+
+  it('shows the session of each store, and sends the person to Stores when one needs them', async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: CLAIMING }) });
+    render(<App />);
+    const stores = await screen.findByRole('region', { name: 'Your stores' });
+    expect(within(stores).getByText('Signed in as BunnyTester. Checked 2 minutes ago')).toBeInTheDocument();
+    expect(within(stores).getByText('Fine')).toHaveClass('badge', 'ok');
+    expect(within(stores).getByText('Your session has expired. Sign in so I can claim.')).toBeInTheDocument();
+    await userEvent.click(within(stores).getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('heading', { name: 'Your stores', level: 1 })).toBeInTheDocument();
+  });
+
+  it('tells the latest claims in words', async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: CLAIMING }) });
+    render(<App />);
+    const recent = await screen.findByRole('region', { name: 'Latest' });
+    for (const line of [
+      'Manual round: 5 free games, 1 claimed.',
+      'GOG needs you to sign in.',
+      'Rustwater, claimed in Steam.',
+      'You already had Lantern Row in Steam.',
+      'Paper Kingdoms is not claimed: 54 % positive reviews, you ask for 70 %.',
+      'Steam session active.',
+    ]) {
+      expect(within(recent).getByText(line)).toBeInTheDocument();
+    }
+  });
+
+  it('says it in Spanish too', async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: CLAIMING }) }, { ...SETTINGS, language: 'es' });
+    render(<App />);
+    expect(
+      await screen.findByText(
+        'He reclamado 1 en Steam. GOG necesita que inicies sesión. Epic Games llega en el siguiente paso.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Ya lo tenías')).toBeInTheDocument();
+    expect(
+      screen.getByText('Paper Kingdoms no se reclama: 54 % de reseñas positivas, pides 70 %.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Sesión activa como BunnyTester. Comprobada hace 2 minutos')).toBeInTheDocument();
+  });
+
+  it('shows the store and the game being claimed in the sidebar', async () => {
+    signedIn({
+      'GET /api/burrow': () => ({
+        body: { ...CLAIMING, running: true, claiming: { store: 'steam', title: 'Rustwater' } },
+      }),
+    });
+    render(<App />);
+    expect(await screen.findByText('Claiming in Steam…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
+  });
+
   it('says how each store went, with a failing one as an error', async () => {
     signedIn({ 'GET /api/burrow': () => ({ body: WITH_OFFERS }) });
     render(<App />);
     const stores = await screen.findByRole('region', { name: 'Your stores' });
-    expect(within(stores).getAllByText('Checked 2 minutes ago')).toHaveLength(2);
+    expect(
+      within(stores).getByText('Checked 2 minutes ago. Claiming here comes in the next step.'),
+    ).toBeInTheDocument();
+    expect(within(stores).getByText('Checked 2 minutes ago')).toBeInTheDocument();
     expect(within(stores).getByText(/^Not answering since /)).toBeInTheDocument();
     expect(within(stores).getByText('Error')).toHaveClass('badge', 'error');
     expect(within(stores).getByText(/Amazon only shows its list inside a browser/)).toBeInTheDocument();

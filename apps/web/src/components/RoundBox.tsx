@@ -42,7 +42,12 @@ export function RoundBox({
         />
       </svg>
       <p aria-live="polite">
-        {burrow.running ? (
+        {burrow.claiming ? (
+          <>
+            <strong>{t('round.claiming', { store: STORE_NAMES[burrow.claiming.store] })}</strong>
+            {burrow.claiming.title ?? ''}
+          </>
+        ) : burrow.running ? (
           <>
             <strong>{t('round.checking')}</strong>
             {joinList(

@@ -2,10 +2,45 @@ import type { StoreId } from '@lootbunny/core';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, type StoreRow, api } from '../api';
 import { RemoteScreen } from '../components/RemoteScreen';
-import { STORE_NAMES, useI18n } from '../i18n';
+import { formatAgo, formatTime } from '../format';
+import { STORE_NAMES, type Translate, useI18n } from '../i18n';
+
+const SESSION_ERRORS = ['session_unknown', 'browser_failed', 'timeout', 'page_changed'] as const;
+
+/** What a store row says, and whether its button opens a check rather than a sign-in. */
+function describe(store: StoreRow, t: Translate, lang: 'en' | 'es', now: number) {
+  const name = STORE_NAMES[store.id];
+  const reason = store.stateReason;
+  const since = formatTime(store.stateSince ?? now, lang);
+  if (!store.enabled) return { text: t('stores.desc.disabled'), check: false };
+  if (store.state === 'needs_you' && reason === 'signed_out') {
+    return { text: t('stores.desc.signed_out', { store: name, time: since }), check: false };
+  }
+  if (store.state === 'needs_you' && reason === 'verification') {
+    return { text: t('stores.desc.verification', { store: name, time: since }), check: true };
+  }
+  if (store.state === 'error') {
+    const known = SESSION_ERRORS.find((entry) => entry === reason);
+    if (known)
+      return { text: t(`stores.desc.${known}`, { store: name }), check: known === 'session_unknown' };
+  }
+  if (store.state === 'ok' && store.sessionCheckedAt !== null) {
+    const ago = formatAgo(store.sessionCheckedAt, now, lang);
+    return {
+      text: store.accountName
+        ? t('stores.desc.okAs', { name: store.accountName, ago })
+        : t('stores.desc.okChecked', { ago }),
+      check: false,
+    };
+  }
+  if (store.state === 'unknown' && store.id === 'epic')
+    return { text: t('stores.desc.epicLater'), check: false };
+  return { text: t(`stores.desc.${store.state}`), check: false };
+}
 
 export function Stores() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const now = Date.now();
   const [stores, setStores] = useState<StoreRow[] | null>(null);
   const [busy, setBusy] = useState<StoreId | null>(null);
   const [failed, setFailed] = useState(false);
@@ -42,6 +77,8 @@ export function Stores() {
     }
   };
 
+  const claiming = stores?.find((store) => store.claiming)?.id ?? null;
+
   if (remote) {
     return (
       <RemoteScreen
@@ -61,10 +98,15 @@ export function Stores() {
       <header className="head">
         <div>
           <h1>{t('stores.title')}</h1>
-          <p>{t('stores.lead')}</p>
+          <p>{t('stores.leadClaim')}</p>
         </div>
       </header>
 
+      {claiming && !busy && (
+        <div className="busy" role="status">
+          <span>{t('stores.claiming', { store: STORE_NAMES[claiming] })}</span>
+        </div>
+      )}
       {busy && (
         <div className="busy" role="status">
           <span>{t('stores.busy', { store: STORE_NAMES[busy] })}</span>
@@ -86,6 +128,7 @@ export function Stores() {
           {stores.map((store) => {
             const name = STORE_NAMES[store.id];
             const isOpen = busy === store.id;
+            const line = describe(store, t, lang, now);
             return (
               <article className={`store-row${store.enabled ? '' : ' off'}`} key={store.id}>
                 <span className="seal" aria-hidden="true">
@@ -95,7 +138,7 @@ export function Stores() {
                   <h2>
                     {name} <span className={`badge ${store.state}`}>{t(`stores.state.${store.state}`)}</span>
                   </h2>
-                  <p>{store.enabled ? t(`stores.desc.${store.state}`) : t('stores.desc.disabled')}</p>
+                  <p>{line.text}</p>
                 </div>
                 <div className="actions">
                   {isOpen ? (
@@ -105,10 +148,10 @@ export function Stores() {
                   ) : (
                     <button
                       className={store.state === 'needs_you' ? 'primary' : 'secondary'}
-                      disabled={busy !== null}
+                      disabled={busy !== null || claiming !== null}
                       onClick={() => void open(store.id)}
                     >
-                      {t('stores.login')}
+                      {t(line.check ? 'stores.openScreen' : 'stores.login')}
                     </button>
                   )}
                 </div>

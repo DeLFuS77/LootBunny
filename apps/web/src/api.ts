@@ -22,7 +22,14 @@ export interface StoreRow {
   id: StoreId;
   enabled: boolean;
   state: StoreState;
+  /** Why the store shows its state: 'reading', or a session reason such as 'signed_out'. */
+  stateReason: string | null;
+  stateSince: number | null;
+  accountName: string | null;
+  sessionCheckedAt: number | null;
   browserOpen: boolean;
+  /** LootBunny is claiming in this store right now. */
+  claiming: boolean;
 }
 
 export interface Price {
@@ -45,6 +52,16 @@ export interface Offer {
   price: Price | null;
   reviewPercent: number | null;
   firstSeenAt: number;
+  /** The last claim result, or null when none was tried yet. */
+  claim?: Claim | null;
+}
+
+export type ClaimResult = 'claimed' | 'owned' | 'failed' | 'skipped';
+
+export interface Claim {
+  result: ClaimResult;
+  reason: string | null;
+  at: number;
 }
 
 export type LastCheck = 'ok' | 'changed' | 'unreachable' | 'needs_browser';
@@ -56,6 +73,9 @@ export interface BurrowStore {
   stateSince: number | null;
   lastCheckedAt: number | null;
   lastCheck: LastCheck | null;
+  stateReason?: string | null;
+  accountName?: string | null;
+  sessionCheckedAt?: number | null;
 }
 
 export interface BurrowEvent {
@@ -73,6 +93,9 @@ export interface Burrow {
   nextRunAt: number;
   lastRunAt: number | null;
   running: boolean;
+  /** The store LootBunny is claiming in right now, and the game. */
+  claiming?: { store: StoreId; title: string | null } | null;
+  steamMinReview?: number;
 }
 
 export interface AuthState {
