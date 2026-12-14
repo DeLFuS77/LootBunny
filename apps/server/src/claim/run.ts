@@ -4,13 +4,14 @@ import type { Db } from '../db';
 import { readSettings } from '../settings';
 import { pendingOffers, recordClaim, type ClaimOutcome, type PendingOffer } from './claims';
 import type { ClaimSession, StorePage } from './driver';
+import { CAPTCHA_WAIT_MS, checkEpicSession, claimEpicGame } from './epic';
 import { checkGogSession, claimGogGiveaway } from './gog';
-import { REAL_PACE, type GameClaim, type Pace } from './page';
+import { EPIC_PACE, REAL_PACE, type ClaimHooks, type GameClaim, type Pace } from './page';
 import { recordSession, sessionCheckedAt, type SessionSignal } from './state';
 import { checkSteamSession, claimSteamGame, steamPrecheck } from './steam';
 
 /** The stores this step claims in. */
-export const CLAIM_STORES = ['steam', 'gog'] as const satisfies readonly StoreId[];
+export const CLAIM_STORES = ['steam', 'gog', 'epic'] as const satisfies readonly StoreId[];
 export type ClaimStore = (typeof CLAIM_STORES)[number];
 
 const DAY = 24 * 3_600_000;
@@ -31,21 +32,38 @@ export interface ClaimerDeps {
   browser: StoreBrowser;
   now: () => Date;
   log: { info(message: string): void; error(object: object, message: string): void };
+  /** Every store's waits; each store's own when left out. */
   pace?: Pace;
-  /** How long one store may hold the browser in a round. */
+  /** How long one store may hold the browser in a round; each store's own when left out. */
   storeTimeoutMs?: number;
 }
 
 interface StoreAdapter {
-  claim(page: StorePage, offer: PendingOffer, pace: Pace, now: Date): Promise<GameClaim>;
+  claim(page: StorePage, offer: PendingOffer, pace: Pace, now: Date, hooks: ClaimHooks): Promise<GameClaim>;
   check(page: StorePage, pace: Pace): Promise<SessionSignal>;
+  pace: Pace;
+  timeoutMs: number;
 }
 
 const ADAPTERS: Record<ClaimStore, StoreAdapter> = {
-  steam: { claim: (page, offer, pace) => claimSteamGame(page, offer, pace), check: checkSteamSession },
+  steam: {
+    claim: (page, offer, pace) => claimSteamGame(page, offer, pace),
+    check: checkSteamSession,
+    pace: REAL_PACE,
+    timeoutMs: 4 * 60_000,
+  },
   gog: {
     claim: (page, offer, pace, now) => claimGogGiveaway(page, offer, pace, now),
     check: checkGogSession,
+    pace: REAL_PACE,
+    timeoutMs: 4 * 60_000,
+  },
+  // Epic's checkout takes longer, and a captcha in it adds its own wait (see withBrowser).
+  epic: {
+    claim: (page, offer, pace, _now, hooks) => claimEpicGame(page, offer, pace, hooks),
+    check: checkEpicSession,
+    pace: EPIC_PACE,
+    timeoutMs: 8 * 60_000,
   },
 };
 
@@ -58,17 +76,22 @@ class TimedOut extends Error {}
 export class Claimer {
   private busyWith: ClaimStore | null = null;
   private busyTitle: string | null = null;
-  private readonly pace: Pace;
-  private readonly timeoutMs: number;
+  private captchaWaiting = false;
 
-  constructor(private readonly deps: ClaimerDeps) {
-    this.pace = deps.pace ?? REAL_PACE;
-    this.timeoutMs = deps.storeTimeoutMs ?? 4 * 60_000;
+  constructor(private readonly deps: ClaimerDeps) {}
+
+  private paceOf(store: ClaimStore): Pace {
+    return this.deps.pace ?? ADAPTERS[store].pace;
   }
 
-  /** The store being claimed in or looked at right now, and the game, when it is a claim. */
-  active(): { store: ClaimStore; title: string | null } | null {
-    return this.busyWith ? { store: this.busyWith, title: this.busyTitle } : null;
+  /**
+   * The store being claimed in or looked at right now, the game when it is a claim, and whether a
+   * captcha in it waits for a person.
+   */
+  active(): { store: ClaimStore; title: string | null; captcha: boolean } | null {
+    return this.busyWith
+      ? { store: this.busyWith, title: this.busyTitle, captcha: this.captchaWaiting }
+      : null;
   }
 
   /** The claim part of a round. Never throws: a store that fails is told in its state. */
@@ -92,7 +115,7 @@ export class Claimer {
     if (!readSettings(this.deps.db).stores[store]) return;
     try {
       await this.withBrowser(store, async (page) => {
-        this.applySession(store, await ADAPTERS[store].check(page, this.pace));
+        this.applySession(store, await ADAPTERS[store].check(page, this.paceOf(store)));
       });
     } catch (error) {
       if (!(error instanceof BrowserBusyError))
@@ -107,10 +130,12 @@ export class Claimer {
   ): Promise<StoreClaimSummary> {
     const summary: StoreClaimSummary = { claimed: 0, owned: 0, failed: 0, skipped: 0, session: 'unchanged' };
     const claimedTitles: string[] = [];
+    /** Offers counted as unconfirmed before a press this round: their end is told even if the same. */
+    const committed = new Set<number>();
     const save = (offer: PendingOffer, outcome: ClaimOutcome, extra: Record<string, unknown> = {}) => {
       const saved = recordClaim(this.deps.db, offer.id, outcome, runId, this.deps.now());
       summary[saved.outcome.result] += 1;
-      if (!saved.changed) return;
+      if (!saved.changed && !committed.has(offer.id)) return;
       const data = { offerId: offer.id, title: offer.title, reason: saved.outcome.reason, ...extra };
       if (saved.outcome.result === 'claimed') claimedTitles.push(offer.title);
       else this.event(`claim_${saved.outcome.result}`, store, data);
@@ -139,18 +164,41 @@ export class Claimer {
     }
 
     try {
-      await this.withBrowser(store, async (page, stillOn) => {
+      const pace = this.paceOf(store);
+      await this.withBrowser(store, async (page, stillOn, extend) => {
         let session: SessionSignal | null = null;
         for (const [index, offer] of toClaim.slice(0, GAMES_PER_ROUND).entries()) {
-          if (index > 0) await this.pace.between();
+          if (index > 0) await pace.between();
           this.busyTitle = offer.title;
-          const claim = await ADAPTERS[store].claim(page, offer, this.pace, this.deps.now());
+          let extended = false;
+          const hooks: ClaimHooks = {
+            committing: () => {
+              if (!stillOn()) return;
+              committed.add(offer.id);
+              recordClaim(
+                this.deps.db,
+                offer.id,
+                { result: 'failed', reason: 'unconfirmed' },
+                runId,
+                this.deps.now(),
+              );
+            },
+            captcha: (waiting) => {
+              this.captchaWaiting = waiting && stillOn();
+              if (!waiting || !stillOn()) return;
+              if (!extended) extend(CAPTCHA_WAIT_MS);
+              extended = true;
+              this.event('claim_captcha', store, { offerId: offer.id, title: offer.title });
+            },
+          };
+          const claim = await ADAPTERS[store].claim(page, offer, pace, this.deps.now(), hooks);
+          this.captchaWaiting = false;
           if (!stillOn()) return;
           session = claim.session.state === 'unknown' && session ? session : claim.session;
           if (!claim.outcome) break;
           save(offer, claim.outcome);
         }
-        if (!session) session = await ADAPTERS[store].check(page, this.pace);
+        if (!session) session = await ADAPTERS[store].check(page, pace);
         if (!stillOn()) return;
         summary.session = this.applySession(store, session);
       });
@@ -178,23 +226,39 @@ export class Claimer {
   }
 
   /**
-   * Lends the store's browser to some work, for at most the store's time. Firefox is closed
-   * whatever happens; work that outlives its time sees stillOn() turn false and saves nothing more.
+   * Lends the store's browser to some work, for at most the store's time, which the work may
+   * extend (a captcha waiting for a person). Firefox is closed whatever happens; work that outlives
+   * its time sees stillOn() turn false and saves nothing more.
    */
   private async withBrowser(
     store: ClaimStore,
-    work: (page: StorePage, stillOn: () => boolean) => Promise<void>,
+    work: (page: StorePage, stillOn: () => boolean, extend: (ms: number) => void) => Promise<void>,
   ): Promise<void> {
     this.busyWith = store;
     let session: ClaimSession | null = null;
     let on = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let allowedMs = this.deps.storeTimeoutMs ?? ADAPTERS[store].timeoutMs;
+    const started = Date.now();
+    let extend: (ms: number) => void = () => {};
     try {
       const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          on = false;
-          reject(new TimedOut(`${store} took longer than ${Math.round(this.timeoutMs / 1000)} s.`));
-        }, this.timeoutMs);
+        const arm = () => {
+          clearTimeout(timer);
+          timer = setTimeout(
+            () => {
+              on = false;
+              reject(new TimedOut(`${store} took longer than ${Math.round(allowedMs / 1000)} s.`));
+            },
+            Math.max(0, started + allowedMs - Date.now()),
+          );
+        };
+        extend = (ms) => {
+          if (!on) return;
+          allowedMs += ms;
+          arm();
+        };
+        arm();
       });
       timeout.catch(() => {});
       const opened = this.deps.browser.openForClaim(store, 'about:blank');
@@ -206,13 +270,14 @@ export class Claimer {
         () => {},
       );
       const ready = await Promise.race([opened, timeout]);
-      await Promise.race([work(ready.page, () => on), timeout]);
+      await Promise.race([work(ready.page, () => on, extend), timeout]);
     } finally {
       on = false;
       clearTimeout(timer);
       await (session as ClaimSession | null)?.close().catch(() => {});
       this.busyWith = null;
       this.busyTitle = null;
+      this.captchaWaiting = false;
     }
   }
 
