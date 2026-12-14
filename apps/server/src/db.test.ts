@@ -4,7 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { openDb } from './db';
 import { tempDir } from './testing';
 
-const TABLES = ['claims', 'events', 'login_attempts', 'offers', 'panel_sessions', 'runs', 'settings', 'stores'];
+const TABLES = [
+  'claims',
+  'events',
+  'login_attempts',
+  'offers',
+  'panel_sessions',
+  'runs',
+  'settings',
+  'stores',
+];
 
 function tableNames(db: ReturnType<typeof openDb>): string[] {
   const rows = db
@@ -34,9 +43,7 @@ describe('openDb', () => {
   it('seeds one row per store in the unknown state', () => {
     const db = openDb(join(tempDir(), 'lootbunny.db'));
     const rows = db.prepare('SELECT id, enabled, state FROM stores ORDER BY id').all();
-    expect(rows).toEqual(
-      [...STORE_IDS].sort().map((id) => ({ id, enabled: 1, state: 'unknown' })),
-    );
+    expect(rows).toEqual([...STORE_IDS].sort().map((id) => ({ id, enabled: 1, state: 'unknown' })));
     db.close();
   });
 

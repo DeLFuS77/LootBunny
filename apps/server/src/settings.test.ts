@@ -146,7 +146,12 @@ describe('settings routes', () => {
 
   it('answers 400 to unknown keys', async () => {
     const { app, cookies } = await harness();
-    const response = await app.inject({ method: 'PUT', url: '/api/settings', cookies, payload: { theme: 'light' } });
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/settings',
+      cookies,
+      payload: { theme: 'light' },
+    });
     expect(response.statusCode).toBe(400);
   });
 

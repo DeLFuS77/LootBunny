@@ -176,7 +176,9 @@ describe('login', () => {
     expect((await post('/api/auth/login', { password: 'wrong password' })).statusCode).toBe(429);
     expect((await post('/api/auth/login', { password: PASSWORD })).statusCode).toBe(429);
     // Another address is not affected.
-    expect((await post('/api/auth/login', { password: PASSWORD }, undefined, '10.0.0.2')).statusCode).toBe(200);
+    expect((await post('/api/auth/login', { password: PASSWORD }, undefined, '10.0.0.2')).statusCode).toBe(
+      200,
+    );
     // And the lock lifts by itself.
     clock.now = new Date(clock.now.getTime() + 16 * 60 * 1000);
     expect((await post('/api/auth/login', { password: PASSWORD })).statusCode).toBe(200);

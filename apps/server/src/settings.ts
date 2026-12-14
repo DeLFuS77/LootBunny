@@ -87,8 +87,7 @@ function readStoreSwitches(db: Db): Settings['stores'] {
 
 export function readSettings(db: Db): Settings {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(SETTINGS_KEY) as
-    | { value: string }
-    | undefined;
+    { value: string } | undefined;
   const stores = readStoreSwitches(db);
   if (row) {
     try {
@@ -124,10 +123,9 @@ export function writeSettings(db: Db, patch: unknown): Settings {
   const { stores, ...rest } = merged.data;
   const setEnabled = db.prepare('UPDATE stores SET enabled = ? WHERE id = ?');
   db.transaction(() => {
-    db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(
-      SETTINGS_KEY,
-      JSON.stringify(rest),
-    );
+    db.prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+    ).run(SETTINGS_KEY, JSON.stringify(rest));
     for (const id of STORE_IDS) setEnabled.run(stores[id] ? 1 : 0, id);
   })();
   return merged.data;

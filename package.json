@@ -13,10 +13,12 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p packages/core && tsc -p apps/server"
+    "typecheck": "tsc -p packages/core && tsc -p apps/server",
+    "format": "prettier --write ."
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

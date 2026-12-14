@@ -1,4 +1,5 @@
 import cookie from '@fastify/cookie';
+import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import {
   PASSWORD_MAX,
@@ -18,6 +19,7 @@ import {
 import type { StoreBrowser } from './browser';
 import type { Config } from './config';
 import type { Db } from './db';
+import { registerRemote } from './remote';
 import { SettingsError, readSettings, writeSettings } from './settings';
 
 export interface AppDeps {
@@ -27,6 +29,8 @@ export interface AppDeps {
   now?: () => Date;
   /** Where log lines go. Tests capture them; by default they go to standard output. */
   logStream?: { write(line: string): void };
+  /** How often an open remote screen re-checks its session. Tests shorten it. */
+  remoteRecheckMs?: number;
 }
 
 /** Routes anyone can call. Everything else under /api needs a session. */
@@ -87,11 +91,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return fail(reply, status, 'bad_request', error.message);
   });
 
-  app.setNotFoundHandler((_request, reply) => fail(reply, 404, 'not_found', 'There is nothing at this address.'));
+  app.setNotFoundHandler((_request, reply) =>
+    fail(reply, 404, 'not_found', 'There is nothing at this address.'),
+  );
 
   app.register(cookie);
+  // Registered before the session guard below: the plugin can only drop the connection of a
+  // refused upgrade when its own hook has seen the request first.
+  app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
 
-  // Declared once the cookie plugin is loaded, so these hooks see the parsed cookies.
+  // Declared once both plugins are loaded, so these hooks see the parsed cookies.
   app.after(() => {
     app.addHook('onRequest', async (request, reply) => {
       const path = pathOf(request);
@@ -136,7 +145,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         return fail(reply, 409, 'not_set_up', 'This panel has no password yet. Create one first.');
       }
       if (isLockedOut(db, request.ip, now())) {
-        return fail(reply, 429, 'too_many_attempts', 'Too many failed attempts. Wait 15 minutes and try again.');
+        return fail(
+          reply,
+          429,
+          'too_many_attempts',
+          'Too many failed attempts. Wait 15 minutes and try again.',
+        );
       }
       const password = normalisePassword((request.body as { password?: unknown } | undefined)?.password);
       if (password === null || !(await checkPassword(db, password))) {
@@ -154,6 +168,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       reply.clearCookie(SESSION_COOKIE, { path: '/' });
       return { ok: true };
     });
+
+    registerRemote(app, { db, config: deps.config, now, recheckMs: deps.remoteRecheckMs });
 
     app.get('/api/settings', async () => readSettings(db));
 

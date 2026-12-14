@@ -42,8 +42,7 @@ export async function createPassword(db: Db, password: string): Promise<boolean>
 
 export async function checkPassword(db: Db, password: string): Promise<boolean> {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(PASSWORD_KEY) as
-    | { value: string }
-    | undefined;
+    { value: string } | undefined;
   if (!row) return false;
   try {
     return await argon2.verify(row.value, password);
@@ -70,9 +69,9 @@ export function createSession(db: Db, now: Date, days: number): { token: string;
 
 export function isSessionValid(db: Db, token: string | undefined, now: Date): boolean {
   if (!token) return false;
-  const row = db.prepare('SELECT expires_at FROM panel_sessions WHERE token_hash = ?').get(hashToken(token)) as
-    | { expires_at: number }
-    | undefined;
+  const row = db
+    .prepare('SELECT expires_at FROM panel_sessions WHERE token_hash = ?')
+    .get(hashToken(token)) as { expires_at: number } | undefined;
   return row !== undefined && row.expires_at > now.getTime();
 }
 
@@ -83,7 +82,9 @@ export function endSession(db: Db, token: string | undefined): void {
 export function isLockedOut(db: Db, ip: string, now: Date): boolean {
   const since = now.getTime() - FAILURE_WINDOW_MS;
   db.prepare('DELETE FROM login_attempts WHERE at <= ?').run(since);
-  const row = db.prepare('SELECT count(*) AS failures FROM login_attempts WHERE ip = ? AND at > ?').get(ip, since) as {
+  const row = db
+    .prepare('SELECT count(*) AS failures FROM login_attempts WHERE ip = ? AND at > ?')
+    .get(ip, since) as {
     failures: number;
   };
   return row.failures >= MAX_FAILURES;
