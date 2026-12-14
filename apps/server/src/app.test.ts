@@ -14,6 +14,7 @@ function harness() {
   const clock = { now: new Date('2026-12-14T12:00:00Z') };
   const logs: string[] = [];
   const app = buildApp({
+    autoRounds: false,
     db,
     config: { configDir: dir, port: 0, vncHost: '127.0.0.1', vncPort: 1 },
     browser: idleBrowser(),
@@ -60,6 +61,7 @@ describe('first start', () => {
     await first.setup();
     const logs: string[] = [];
     const app = buildApp({
+      autoRounds: false,
       db: first.db,
       config: { configDir: '', port: 0, vncHost: '127.0.0.1', vncPort: 1 },
       browser: idleBrowser(),
