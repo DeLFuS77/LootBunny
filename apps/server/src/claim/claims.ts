@@ -19,6 +19,8 @@ export const CLAIM_REASONS = [
   'timeout',
   'browser_busy',
   'browser_failed',
+  'region',
+  'captcha',
 ] as const;
 export type ClaimReason = (typeof CLAIM_REASONS)[number];
 

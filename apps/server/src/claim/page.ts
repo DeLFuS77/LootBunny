@@ -10,6 +10,8 @@ export interface Pace {
   between(): Promise<void>;
   /** Before looking again for a claim the store has not shown yet. */
   confirm(): Promise<void>;
+  /** Between two looks at a page that is changing by itself, such as a checkout. */
+  poll(): Promise<void>;
 }
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -18,13 +20,34 @@ export const REAL_PACE: Pace = {
   settle: () => sleep(10_000),
   between: () => sleep(20_000 + Math.floor(Math.random() * 25_000)),
   confirm: () => sleep(10_000),
+  poll: () => sleep(1_500),
+};
+
+/** Epic's: a longer, more varied pause between games, as its checkout draws more attention. */
+export const EPIC_PACE: Pace = {
+  ...REAL_PACE,
+  between: () => sleep(30_000 + Math.floor(Math.random() * 60_000)),
 };
 
 export const NO_PACE: Pace = {
   settle: async () => {},
   between: async () => {},
   confirm: async () => {},
+  poll: async () => {},
 };
+
+/** What a claim tells the round while it works. */
+export interface ClaimHooks {
+  /**
+   * About to press something that may claim the game: from now on, until the store shows it in the
+   * library, it counts as unconfirmed, whatever stops the claim.
+   */
+  committing(): void;
+  /** A captcha is waiting for a person (true), or is gone or given up on (false). */
+  captcha(waiting: boolean): void;
+}
+
+export const NO_HOOKS: ClaimHooks = { committing: () => {}, captcha: () => {} };
 
 /** What a claim of one game ended in. A store that stopped it (signed out, a check) has no outcome. */
 export interface GameClaim {
