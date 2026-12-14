@@ -13,6 +13,8 @@ type Handler = (...args: never[]) => unknown;
  */
 export class FakePage implements StorePage {
   visits: string[] = [];
+  /** How many times press() clicked something. */
+  presses = 0;
   calls: Array<{ name: string; args: unknown[] }> = [];
   private here: Screen = { url: 'about:blank', html: '' };
   private shown = new Map<string, number>();
@@ -44,6 +46,14 @@ export class FakePage implements StorePage {
 
   async html(): Promise<string> {
     return this.here.html;
+  }
+
+  /** Answers from a "press" handler when there is one, else clicks as if something were marked. */
+  async press(): Promise<boolean> {
+    const handler = this.handlers.press as (() => boolean | Promise<boolean>) | undefined;
+    const pressed = handler ? await handler() : true;
+    if (pressed) this.presses += 1;
+    return pressed;
   }
 
   async evaluate<T, A extends unknown[]>(fn: (...args: A) => T | Promise<T>, ...args: A): Promise<T> {

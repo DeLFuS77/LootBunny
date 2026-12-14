@@ -129,6 +129,7 @@ function fakeConnect(failures = 0) {
     url: async () => 'https://example.test/',
     html: async () => '<html></html>',
     evaluate: async () => undefined as never,
+    press: async () => false,
   };
   const connect: Connect = async (port) => {
     state.tries += 1;

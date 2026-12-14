@@ -224,6 +224,7 @@ describe('Claimer', () => {
       url: async () => '',
       html: async () => '',
       evaluate: async () => undefined as never,
+      press: async () => false,
     };
     const { db, claimer, fake } = setup([steamOffer('1')], () => hung, { timeoutMs: 30 });
     await claimer.runRound(null);
