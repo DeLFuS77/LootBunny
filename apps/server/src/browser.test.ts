@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from './app';
 import { BrowserBusyError, BrowserManager, LOGIN_URLS, type Launcher } from './browser';
 import { openDb } from './db';
+import type { Connect, StorePage } from './claim/driver';
 import { cookieFrom, tempDir } from './testing';
 
 /** A launcher that opens nothing and remembers what it was asked. */
@@ -117,6 +118,116 @@ describe('BrowserManager', () => {
   it('closing with nothing open does nothing', async () => {
     const browser = new BrowserManager({ configDir: tempDir(), launch: fakeLauncher().launch });
     await expect(browser.close()).resolves.toBeUndefined();
+  });
+});
+
+/** A control channel that answers after some failed tries, and remembers being let go. */
+function fakeConnect(failures = 0) {
+  const state = { tries: 0, ports: [] as number[], disconnected: 0 };
+  const page: StorePage = {
+    goto: async () => {},
+    url: async () => 'https://example.test/',
+    html: async () => '<html></html>',
+    evaluate: async () => undefined as never,
+  };
+  const connect: Connect = async (port) => {
+    state.tries += 1;
+    state.ports.push(port);
+    if (state.tries <= failures) throw new Error('connection refused');
+    return {
+      page: async () => page,
+      disconnect: async () => {
+        state.disconnected += 1;
+      },
+    };
+  };
+  return { connect, state, page };
+}
+
+describe('BrowserManager for a claim', () => {
+  const claimManager = (fake: ReturnType<typeof fakeLauncher>, connect: Connect, connectMs = 50) =>
+    new BrowserManager({
+      configDir: tempDir(),
+      launch: fake.launch,
+      connect,
+      freePort: async () => 9411,
+      connectMs,
+    });
+
+  it('opens the store profile with a loopback control port and hands over its page', async () => {
+    const fake = fakeLauncher();
+    const control = fakeConnect(2);
+    const ports: Array<number | undefined> = [];
+    const browser = new BrowserManager({
+      configDir: tempDir(),
+      launch: async (request) => {
+        ports.push(request.remotePort);
+        return fake.launch(request);
+      },
+      connect: control.connect,
+      freePort: async () => 9411,
+      connectMs: 5000,
+    });
+    const session = await browser.openForClaim('steam', 'https://store.steampowered.com/');
+    expect(ports).toEqual([9411]);
+    expect(control.state.ports).toEqual([9411, 9411, 9411]);
+    expect(session.page).toBe(control.page);
+    expect(browser.claiming()).toBe('steam');
+    expect(browser.current()).toBeNull();
+  });
+
+  it('closes Firefox and frees the browser when the claim is done', async () => {
+    const fake = fakeLauncher();
+    const control = fakeConnect();
+    const browser = claimManager(fake, control.connect);
+    const session = await browser.openForClaim('gog', 'https://www.gog.com/en/');
+    await session.close();
+    expect(control.state.disconnected).toBe(1);
+    expect(fake.windows[0]?.closed).toBe(true);
+    expect(browser.claiming()).toBeNull();
+  });
+
+  it('closes Firefox when the control channel never answers', async () => {
+    const fake = fakeLauncher();
+    const browser = claimManager(fake, fakeConnect(1000).connect, 30);
+    await expect(browser.openForClaim('steam', 'https://example.test/')).rejects.toThrow(
+      'Firefox did not open its control channel in time',
+    );
+    expect(fake.windows[0]?.closed).toBe(true);
+    expect(browser.claiming()).toBeNull();
+  });
+
+  it('is busy while the person has any store open, and never takes their window', async () => {
+    const fake = fakeLauncher();
+    const browser = claimManager(fake, fakeConnect().connect);
+    await browser.open('steam', 'https://example.test/login');
+    await expect(browser.openForClaim('steam', 'https://example.test/')).rejects.toBeInstanceOf(
+      BrowserBusyError,
+    );
+    expect(fake.windows).toHaveLength(1);
+    expect(fake.windows[0]?.closed).toBe(false);
+  });
+
+  it('keeps the person out while a claim runs, and the remote close leaves the claim alone', async () => {
+    const fake = fakeLauncher();
+    const browser = claimManager(fake, fakeConnect().connect);
+    await browser.openForClaim('steam', 'https://example.test/');
+    await expect(browser.open('steam', 'https://example.test/login')).rejects.toBeInstanceOf(
+      BrowserBusyError,
+    );
+    await browser.close();
+    expect(fake.windows[0]?.closed).toBe(false);
+    expect(browser.claiming()).toBe('steam');
+  });
+
+  it('is free again when Firefox fails to start for a claim', async () => {
+    const fake = fakeLauncher();
+    fake.failWith(new Error('Firefox could not start'));
+    const browser = claimManager(fake, fakeConnect().connect);
+    await expect(browser.openForClaim('steam', 'https://example.test/')).rejects.toThrow(
+      'Firefox could not start',
+    );
+    expect(browser.claiming()).toBeNull();
   });
 });
 
