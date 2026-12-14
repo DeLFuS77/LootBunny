@@ -13,6 +13,7 @@
   ],
   "scripts": {
     "test": "vitest run",
+    "live": "vitest run --config vitest.live.config.ts",
     "typecheck": "tsc -p packages/core && tsc -p packages/discovery && tsc -p apps/server && tsc -p apps/web",
     "format": "prettier --write .",
     "build": "npm run build -w @lootbunny/web && npm run build -w @lootbunny/server"
