@@ -16,7 +16,8 @@ import {
   normalisePassword,
   recordFailure,
 } from './auth';
-import type { StoreBrowser } from './browser';
+import { STORE_IDS, isStoreId } from '@lootbunny/core';
+import { BrowserBusyError, LOGIN_URLS, type StoreBrowser } from './browser';
 import type { Config } from './config';
 import type { Db } from './db';
 import { registerRemote } from './remote';
@@ -170,6 +171,44 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
 
     registerRemote(app, { db, config: deps.config, now, recheckMs: deps.remoteRecheckMs });
+
+    app.get('/api/stores', async () => {
+      const rows = db.prepare('SELECT id, enabled, state FROM stores').all() as Array<{
+        id: string;
+        enabled: number;
+        state: string;
+      }>;
+      const open = deps.browser.current();
+      return STORE_IDS.map((id) => {
+        const row = rows.find((entry) => entry.id === id);
+        return { id, enabled: row?.enabled === 1, state: row?.state ?? 'unknown', browserOpen: open === id };
+      });
+    });
+
+    app.post('/api/stores/:id/login', async (request, reply) => {
+      const { id } = request.params as { id: string };
+      if (!isStoreId(id)) return fail(reply, 404, 'unknown_store', 'There is no store with that name.');
+      try {
+        await deps.browser.open(id, LOGIN_URLS[id]);
+      } catch (error) {
+        if (error instanceof BrowserBusyError) {
+          return fail(reply, 409, 'browser_busy', error.message, { busy: error.store });
+        }
+        request.log.error({ err: error }, 'The browser did not start');
+        return fail(
+          reply,
+          502,
+          'browser_failed',
+          'The browser could not be opened. The log has the details.',
+        );
+      }
+      return { ok: true };
+    });
+
+    app.post('/api/remote/close', async () => {
+      await deps.browser.close();
+      return { ok: true };
+    });
 
     app.get('/api/settings', async () => readSettings(db));
 

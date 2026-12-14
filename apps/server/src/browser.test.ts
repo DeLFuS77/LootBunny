@@ -1,0 +1,219 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { buildApp } from './app';
+import { BrowserBusyError, BrowserManager, LOGIN_URLS, type Launcher } from './browser';
+import { openDb } from './db';
+import { cookieFrom, tempDir } from './testing';
+
+/** A launcher that opens nothing and remembers what it was asked. */
+function fakeLauncher() {
+  const launches: Array<{ profileDir: string; url: string }> = [];
+  const windows: Array<{ closed: boolean; closedByUser: () => void }> = [];
+  let failure: Error | null = null;
+  let gate: Promise<void> | null = null;
+  const launch: Launcher = async ({ profileDir, url, onClosed }) => {
+    launches.push({ profileDir, url });
+    if (gate) await gate;
+    if (failure) throw failure;
+    const window = { closed: false, closedByUser: onClosed };
+    windows.push(window);
+    return {
+      close: async () => {
+        window.closed = true;
+      },
+    };
+  };
+  return {
+    launch,
+    launches,
+    windows,
+    failWith: (error: Error | null) => {
+      failure = error;
+    },
+    holdUntil: (promise: Promise<void>) => {
+      gate = promise;
+    },
+  };
+}
+
+describe('BrowserManager', () => {
+  it('opens a store with its own profile folder', async () => {
+    const configDir = tempDir();
+    const fake = fakeLauncher();
+    const browser = new BrowserManager({ configDir, launch: fake.launch });
+    expect(browser.current()).toBeNull();
+    await browser.open('epic', 'https://example.test/login');
+    expect(fake.launches).toEqual([
+      { profileDir: join(configDir, 'browser', 'epic'), url: 'https://example.test/login' },
+    ]);
+    expect(existsSync(join(configDir, 'browser', 'epic'))).toBe(true);
+    expect(browser.current()).toBe('epic');
+  });
+
+  it('refuses a second store while one is open, and names the one in use', async () => {
+    const fake = fakeLauncher();
+    const browser = new BrowserManager({ configDir: tempDir(), launch: fake.launch });
+    await browser.open('epic', 'https://example.test/epic');
+    const second = browser.open('steam', 'https://example.test/steam');
+    await expect(second).rejects.toBeInstanceOf(BrowserBusyError);
+    await expect(second).rejects.toMatchObject({ store: 'epic' });
+    expect(fake.launches).toHaveLength(1);
+    expect(browser.current()).toBe('epic');
+  });
+
+  it('refuses a second store while the first is still starting', async () => {
+    const fake = fakeLauncher();
+    let release = () => {};
+    fake.holdUntil(new Promise<void>((resolve) => (release = resolve)));
+    const browser = new BrowserManager({ configDir: tempDir(), launch: fake.launch });
+    const first = browser.open('epic', 'https://example.test/epic');
+    await expect(browser.open('steam', 'https://example.test/steam')).rejects.toMatchObject({
+      store: 'epic',
+    });
+    release();
+    await first;
+    expect(fake.launches).toHaveLength(1);
+  });
+
+  it('does not open a second window when the same store is asked again', async () => {
+    const fake = fakeLauncher();
+    const browser = new BrowserManager({ configDir: tempDir(), launch: fake.launch });
+    await browser.open('epic', 'https://example.test/epic');
+    await browser.open('epic', 'https://example.test/epic');
+    expect(fake.launches).toHaveLength(1);
+  });
+
+  it('opens another store once the first is closed', async () => {
+    const fake = fakeLauncher();
+    const browser = new BrowserManager({ configDir: tempDir(), launch: fake.launch });
+    await browser.open('epic', 'https://example.test/epic');
+    await browser.close();
+    expect(fake.windows[0]?.closed).toBe(true);
+    expect(browser.current()).toBeNull();
+    await browser.open('steam', 'https://example.test/steam');
+    expect(browser.current()).toBe('steam');
+  });
+
+  it('is free again when the browser fails to start', async () => {
+    const fake = fakeLauncher();
+    fake.failWith(new Error('no display'));
+    const browser = new BrowserManager({ configDir: tempDir(), launch: fake.launch });
+    await expect(browser.open('epic', 'https://example.test/epic')).rejects.toThrow('no display');
+    expect(browser.current()).toBeNull();
+    fake.failWith(null);
+    await browser.open('steam', 'https://example.test/steam');
+    expect(browser.current()).toBe('steam');
+  });
+
+  it('is free again when the window goes away by itself', async () => {
+    const fake = fakeLauncher();
+    const browser = new BrowserManager({ configDir: tempDir(), launch: fake.launch });
+    await browser.open('epic', 'https://example.test/epic');
+    fake.windows[0]?.closedByUser();
+    expect(browser.current()).toBeNull();
+  });
+
+  it('closing with nothing open does nothing', async () => {
+    const browser = new BrowserManager({ configDir: tempDir(), launch: fakeLauncher().launch });
+    await expect(browser.close()).resolves.toBeUndefined();
+  });
+});
+
+describe('store routes', () => {
+  async function harness() {
+    const configDir = tempDir();
+    const db = openDb(join(configDir, 'lootbunny.db'));
+    const fake = fakeLauncher();
+    const browser = new BrowserManager({ configDir, launch: fake.launch });
+    const app = buildApp({
+      db,
+      config: { configDir, port: 0, vncHost: '127.0.0.1', vncPort: 1 },
+      browser,
+      logStream: { write: () => {} },
+    });
+    const setup = await app.inject({
+      method: 'POST',
+      url: '/api/auth/setup',
+      payload: { password: 'correct horse battery' },
+    });
+    const cookies = { lb_session: cookieFrom(setup) };
+    const post = (url: string) => app.inject({ method: 'POST', url, cookies });
+    return { app, db, fake, browser, cookies, post };
+  }
+
+  it('need a session', async () => {
+    const { app } = await harness();
+    expect((await app.inject({ method: 'GET', url: '/api/stores' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/stores/epic/login' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/remote/close' })).statusCode).toBe(401);
+  });
+
+  it('list the four stores with their state', async () => {
+    const { app, cookies, db } = await harness();
+    db.prepare("UPDATE stores SET enabled = 0, state = 'needs_you' WHERE id = 'prime'").run();
+    const response = await app.inject({ method: 'GET', url: '/api/stores', cookies });
+    expect(response.json()).toEqual([
+      { id: 'epic', enabled: true, state: 'unknown', browserOpen: false },
+      { id: 'steam', enabled: true, state: 'unknown', browserOpen: false },
+      { id: 'gog', enabled: true, state: 'unknown', browserOpen: false },
+      { id: 'prime', enabled: false, state: 'needs_you', browserOpen: false },
+    ]);
+  });
+
+  it('open the login page of the store', async () => {
+    const { app, cookies, post, fake } = await harness();
+    const response = await post('/api/stores/epic/login');
+    expect(response.statusCode).toBe(200);
+    expect(fake.launches[0]?.url).toBe(LOGIN_URLS.epic);
+    const stores = (await app.inject({ method: 'GET', url: '/api/stores', cookies })).json();
+    expect(stores.map((store: { browserOpen: boolean }) => store.browserOpen)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it('answer 409 with the store in use when the browser is busy', async () => {
+    const { post, fake } = await harness();
+    await post('/api/stores/epic/login');
+    const response = await post('/api/stores/steam/login');
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ busy: 'epic' });
+    expect(fake.launches).toHaveLength(1);
+  });
+
+  it('answer 404 for a store that does not exist', async () => {
+    const { post, fake } = await harness();
+    expect((await post('/api/stores/origin/login')).statusCode).toBe(404);
+    expect(fake.launches).toHaveLength(0);
+  });
+
+  it('close the browser so another store can use it', async () => {
+    const { post, browser } = await harness();
+    await post('/api/stores/epic/login');
+    expect((await post('/api/remote/close')).statusCode).toBe(200);
+    expect(browser.current()).toBeNull();
+    expect((await post('/api/stores/steam/login')).statusCode).toBe(200);
+  });
+
+  it('answer 502 with a readable message when the browser cannot start', async () => {
+    const { post, fake } = await harness();
+    fake.failWith(new Error('Missing X server'));
+    const response = await post('/api/stores/epic/login');
+    expect(response.statusCode).toBe(502);
+    expect(response.json().error).toBe('browser_failed');
+  });
+});
+
+describe('LOGIN_URLS', () => {
+  it('has the login page of each store', () => {
+    expect(LOGIN_URLS).toEqual({
+      epic: 'https://www.epicgames.com/id/login',
+      steam: 'https://store.steampowered.com/login/',
+      gog: 'https://www.gog.com/en',
+      prime: 'https://gaming.amazon.com/home',
+    });
+  });
+});
