@@ -1,4 +1,5 @@
 import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import {
@@ -32,6 +33,8 @@ export interface AppDeps {
   logStream?: { write(line: string): void };
   /** How often an open remote screen re-checks its session. Tests shorten it. */
   remoteRecheckMs?: number;
+  /** Folder with the built panel. Without it, only the API is served. */
+  webRoot?: string;
 }
 
 /** Routes anyone can call. Everything else under /api needs a session. */
@@ -92,9 +95,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return fail(reply, status, 'bad_request', error.message);
   });
 
-  app.setNotFoundHandler((_request, reply) =>
-    fail(reply, 404, 'not_found', 'There is nothing at this address.'),
-  );
+  app.setNotFoundHandler((request, reply) => {
+    // The panel decides its own screens: any other page address gets the panel itself.
+    if (deps.webRoot && request.method === 'GET' && !pathOf(request).startsWith('/api/')) {
+      return reply.type('text/html').sendFile('index.html');
+    }
+    return fail(reply, 404, 'not_found', 'There is nothing at this address.');
+  });
+
+  if (deps.webRoot) {
+    app.register(fastifyStatic, { root: deps.webRoot, wildcard: false, index: ['index.html'] });
+  }
 
   app.register(cookie);
   // Registered before the session guard below: the plugin can only drop the connection of a
