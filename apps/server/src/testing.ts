@@ -21,3 +21,9 @@ export function tempDir(): string {
   created.push(dir);
   return dir;
 }
+
+export function cookieFrom(response: { cookies: Array<{ name: string; value: string }> }): string {
+  const cookie = response.cookies.find((entry) => entry.name === 'lb_session');
+  if (!cookie) throw new Error('The response did not set the session cookie.');
+  return cookie.value;
+}
