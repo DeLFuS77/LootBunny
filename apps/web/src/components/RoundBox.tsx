@@ -24,8 +24,9 @@ export function RoundBox({
   const stores = STORE_IDS.filter(
     (id) => burrow.stores.find((store) => store.id === id)?.enabled && id !== 'prime',
   );
+  const captcha = Boolean(burrow.claiming?.captchaUntil);
   return (
-    <div className={burrow.running ? 'round checking' : 'round'}>
+    <div className={`round${burrow.running ? ' checking' : ''}${captcha ? ' captcha' : ''}`}>
       <svg viewBox="0 0 52 52" aria-hidden="true">
         <circle cx="26" cy="26" r="21" fill="none" stroke="#3a2f63" strokeWidth="7" />
         <circle
@@ -42,7 +43,12 @@ export function RoundBox({
         />
       </svg>
       <p aria-live="polite">
-        {burrow.claiming ? (
+        {burrow.claiming && captcha ? (
+          <>
+            <strong>{t('round.captcha')}</strong>
+            {[STORE_NAMES[burrow.claiming.store], burrow.claiming.title].filter(Boolean).join(' · ')}
+          </>
+        ) : burrow.claiming ? (
           <>
             <strong>{t('round.claiming', { store: STORE_NAMES[burrow.claiming.store] })}</strong>
             {burrow.claiming.title ?? ''}

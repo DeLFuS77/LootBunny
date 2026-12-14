@@ -40,8 +40,11 @@ export interface Burrow {
   nextRunAt: number;
   lastRunAt: number | null;
   running: boolean;
-  /** The store a claim is working in right now, and the game when it is one. */
-  claiming: { store: StoreId; title: string | null } | null;
+  /**
+   * The store a claim is working in right now, the game when it is one, and until when a captcha
+   * waits for the person, while one does.
+   */
+  claiming: { store: StoreId; title: string | null; captchaUntil: number | null } | null;
   /** The minimum Steam review score from Settings, to explain a skipped game. */
   steamMinReview: number;
 }

@@ -76,7 +76,8 @@ class TimedOut extends Error {}
 export class Claimer {
   private busyWith: ClaimStore | null = null;
   private busyTitle: string | null = null;
-  private captchaWaiting = false;
+  /** Until when a captcha in the claim waits for a person, while one does. */
+  private captchaUntil: number | null = null;
 
   constructor(private readonly deps: ClaimerDeps) {}
 
@@ -85,12 +86,12 @@ export class Claimer {
   }
 
   /**
-   * The store being claimed in or looked at right now, the game when it is a claim, and whether a
-   * captcha in it waits for a person.
+   * The store being claimed in or looked at right now, the game when it is a claim, and until when
+   * a captcha in it waits for a person, while one does.
    */
-  active(): { store: ClaimStore; title: string | null; captcha: boolean } | null {
+  active(): { store: ClaimStore; title: string | null; captchaUntil: number | null } | null {
     return this.busyWith
-      ? { store: this.busyWith, title: this.busyTitle, captcha: this.captchaWaiting }
+      ? { store: this.busyWith, title: this.busyTitle, captchaUntil: this.captchaUntil }
       : null;
   }
 
@@ -184,7 +185,7 @@ export class Claimer {
               );
             },
             captcha: (waiting) => {
-              this.captchaWaiting = waiting && stillOn();
+              this.captchaUntil = waiting && stillOn() ? this.deps.now().getTime() + CAPTCHA_WAIT_MS : null;
               if (!waiting || !stillOn()) return;
               if (!extended) extend(CAPTCHA_WAIT_MS);
               extended = true;
@@ -192,7 +193,7 @@ export class Claimer {
             },
           };
           const claim = await ADAPTERS[store].claim(page, offer, pace, this.deps.now(), hooks);
-          this.captchaWaiting = false;
+          this.captchaUntil = null;
           if (!stillOn()) return;
           session = claim.session.state === 'unknown' && session ? session : claim.session;
           if (!claim.outcome) break;
@@ -277,7 +278,7 @@ export class Claimer {
       await (session as ClaimSession | null)?.close().catch(() => {});
       this.busyWith = null;
       this.busyTitle = null;
-      this.captchaWaiting = false;
+      this.captchaUntil = null;
     }
   }
 

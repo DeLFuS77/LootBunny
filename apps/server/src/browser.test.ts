@@ -270,7 +270,7 @@ describe('store routes', () => {
     ).run();
     const response = await app.inject({ method: 'GET', url: '/api/stores', cookies });
     const none = { stateReason: null, stateSince: null, accountName: null, sessionCheckedAt: null };
-    const closed = { browserOpen: false, claiming: false };
+    const closed = { browserOpen: false, claiming: false, captcha: null };
     expect(response.json()).toEqual([
       { id: 'epic', enabled: true, state: 'unknown', ...none, ...closed },
       {

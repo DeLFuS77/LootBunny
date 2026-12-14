@@ -239,6 +239,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       }>;
       const open = deps.browser.current();
       const claiming = deps.browser.claiming();
+      const work = claimer?.active() ?? null;
       return STORE_IDS.map((id) => {
         const row = rows.find((entry) => entry.id === id);
         return {
@@ -251,6 +252,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           sessionCheckedAt: row?.session_checked_at ?? null,
           browserOpen: open === id,
           claiming: claiming === id,
+          /** A captcha in the claim waiting for the person: for which game, and until when. */
+          captcha:
+            work?.store === id && work.captchaUntil !== null
+              ? { title: work.title, until: work.captchaUntil }
+              : null,
         };
       });
     });

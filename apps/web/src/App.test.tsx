@@ -31,6 +31,7 @@ const ROW = {
   sessionCheckedAt: null,
   browserOpen: false,
   claiming: false,
+  captcha: null,
 };
 const STORES: StoreRow[] = [
   { id: 'epic', enabled: true, state: 'unknown', ...ROW },
@@ -353,9 +354,8 @@ describe('stores', () => {
     expect(
       await screen.findByText('Signed in as BunnyTester. Last checked 2 hours ago.'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Claiming in Epic comes in the next step. You can already sign in.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Not checked yet. Sign in to start.')).toBeInTheDocument();
+    expect(screen.queryByText(/next step/)).not.toBeInTheDocument();
     expect(screen.getByText(/^GOG has asked for a check since /)).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Open screen' })).toHaveLength(2);
     expect(screen.getByText(/I cannot tell whether your session is still active/)).toBeInTheDocument();
@@ -433,6 +433,81 @@ describe('stores', () => {
       await screen.findByText('LootBunny is claiming in Steam. The buttons wait until it is done.'),
     ).toBeInTheDocument();
     for (const button of screen.getAllByRole('button', { name: 'Sign in' })) expect(button).toBeDisabled();
+  });
+
+  it('tells a captcha waiting in an Epic claim and opens the screen on it', async () => {
+    const until = new Date(2026, 11, 17, 17, 18).getTime();
+    let reads = 0;
+    const server = signedIn({
+      'GET /api/stores': () => {
+        reads += 1;
+        const waiting = reads <= 2;
+        return {
+          body: [
+            {
+              ...STORES[0],
+              state: 'ok',
+              claiming: waiting,
+              captcha: waiting ? { title: 'Rustwater', until } : null,
+            },
+            STORES[1],
+            STORES[2],
+            STORES[3],
+          ],
+        };
+      },
+    });
+    window.history.replaceState(null, '', '/stores');
+    render(<App />);
+    expect(await screen.findByText('Epic Games asks for a captcha to claim Rustwater.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'LootBunny waits until 17:18 without touching anything. Solve it yourself on the screen.',
+      ),
+    ).toBeInTheDocument();
+    const epic = screen.getByRole('heading', { name: /Epic Games/ }).closest('article')!;
+    expect(within(epic).getByRole('heading')).toHaveTextContent('Needs you');
+    expect(within(epic).getByText('Captcha halfway through the order of Rustwater.')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'See screen' }));
+    expect(await screen.findByRole('heading', { name: 'Solve the Epic Games captcha' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "I'm done" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Paste text' })).not.toBeInTheDocument();
+    expect(screen.getByText('This screen closes by itself when the order ends.')).toBeInTheDocument();
+    // The claim ends: the screen goes, without closing anyone's browser.
+    expect(
+      await screen.findByRole('heading', { name: 'Your stores' }, { timeout: 8000 }),
+    ).toBeInTheDocument();
+    expect(server.calls.some((call) => call.path === '/api/remote/close')).toBe(false);
+  }, 12000);
+
+  it('says the captcha in Spanish too', async () => {
+    signedIn(
+      {
+        'GET /api/stores': () => ({
+          body: [
+            {
+              ...STORES[0],
+              claiming: true,
+              captcha: { title: 'Rustwater', until: new Date(2026, 11, 17, 17, 18).getTime() },
+            },
+            STORES[1],
+            STORES[2],
+            STORES[3],
+          ],
+        }),
+      },
+      { ...SETTINGS, language: 'es' },
+    );
+    window.history.replaceState(null, '', '/stores');
+    render(<App />);
+    expect(
+      await screen.findByText('Epic Games te pide un captcha para reclamar Rustwater.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('LootBunny espera hasta las 17:18 sin tocar nada. Resuélvelo tú en la pantalla.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ver pantalla' })).toBeInTheDocument();
   });
 
   it('opens the remote screen when signing in to a store', async () => {
@@ -649,9 +724,7 @@ describe('Burrow', () => {
     signedIn({ 'GET /api/burrow': () => ({ body: CLAIMING }) });
     render(<App />);
     expect(
-      await screen.findByText(
-        'I have claimed 1 in Steam. GOG needs you to sign in. Epic Games comes in the next step.',
-      ),
+      await screen.findByText('I have claimed 1 in Steam. GOG needs you to sign in.'),
     ).toBeInTheDocument();
     const cards = within(screen.getByRole('list', { name: 'Free games' })).getAllByRole('listitem');
     expect(within(cards[0]!).getByText('Claimed')).toHaveClass('badge', 'ok');
@@ -661,7 +734,7 @@ describe('Burrow', () => {
     expect(within(cards[2]!).getByText('You had it')).toHaveClass('badge', 'unknown');
     expect(within(cards[3]!).getByText('Needs you')).toHaveClass('badge', 'needs_you');
     expect(within(cards[3]!).getByText('Sign in to GOG to claim it')).toBeInTheDocument();
-    expect(within(cards[4]!).getByText('Not claimed yet')).toBeInTheDocument();
+    expect(within(cards[4]!).queryByText('Not claimed yet')).not.toBeInTheDocument();
     expect(screen.queryByText('Error')).not.toBeInTheDocument();
   });
 
@@ -696,9 +769,7 @@ describe('Burrow', () => {
     signedIn({ 'GET /api/burrow': () => ({ body: CLAIMING }) }, { ...SETTINGS, language: 'es' });
     render(<App />);
     expect(
-      await screen.findByText(
-        'He reclamado 1 en Steam. GOG necesita que inicies sesión. Epic Games llega en el siguiente paso.',
-      ),
+      await screen.findByText('He reclamado 1 en Steam. GOG necesita que inicies sesión.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Ya lo tenías')).toBeInTheDocument();
     expect(
@@ -722,10 +793,7 @@ describe('Burrow', () => {
     signedIn({ 'GET /api/burrow': () => ({ body: WITH_OFFERS }) });
     render(<App />);
     const stores = await screen.findByRole('region', { name: 'Your stores' });
-    expect(
-      within(stores).getByText('Checked 2 minutes ago. Claiming here comes in the next step.'),
-    ).toBeInTheDocument();
-    expect(within(stores).getByText('Checked 2 minutes ago')).toBeInTheDocument();
+    expect(within(stores).getAllByText('Checked 2 minutes ago')).toHaveLength(2);
     expect(within(stores).getByText(/^Not answering since /)).toBeInTheDocument();
     expect(within(stores).getByText('Error')).toHaveClass('badge', 'error');
     expect(within(stores).getByText(/Amazon only shows its list inside a browser/)).toBeInTheDocument();
@@ -803,6 +871,114 @@ describe('Burrow', () => {
     render(<App />);
     expect(await screen.findByText(/^(11 h 59 min|12 h 0 min)$/)).toBeInTheDocument();
     expect(screen.getByText(/^until the next round, at \d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  const EPIC: Burrow = {
+    ...WITH_OFFERS,
+    offers: [
+      offer(1, { title: 'Rustwater', claim: { result: 'claimed', reason: null, at: now } }),
+      offer(2, { title: 'Paper Kingdoms', claim: { result: 'skipped', reason: 'region', at: now } }),
+      offer(3, { title: 'Lantern Row', claim: { result: 'failed', reason: 'not_free', at: now } }),
+      offer(4, { title: 'Moss & Ember', claim: { result: 'failed', reason: 'captcha', at: now } }),
+      offer(5, {
+        store: 'steam',
+        title: 'Ash Hollow',
+        claim: { result: 'failed', reason: 'not_free', at: now },
+      }),
+    ] as Burrow['offers'],
+    stores: [
+      checked('epic', 'ok', { state: 'ok', accountName: 'TestBunny', sessionCheckedAt: now - 2 * MINUTE }),
+      checked('steam', 'ok'),
+      checked('gog', 'ok'),
+      checked('prime', 'needs_browser'),
+    ] as Burrow['stores'],
+    events: [
+      { id: 6, at: now - MINUTE, kind: 'claim_captcha', store: 'epic', data: { title: 'Rustwater' } },
+      {
+        id: 5,
+        at: now - MINUTE,
+        kind: 'claim_failed',
+        store: 'epic',
+        data: { title: 'Moss & Ember', reason: 'captcha' },
+      },
+      {
+        id: 4,
+        at: now - MINUTE,
+        kind: 'claim_failed',
+        store: 'epic',
+        data: { title: 'Lantern Row', reason: 'not_free' },
+      },
+      {
+        id: 3,
+        at: now - MINUTE,
+        kind: 'claim_skipped',
+        store: 'epic',
+        data: { title: 'Paper Kingdoms', reason: 'region' },
+      },
+      { id: 2, at: now - MINUTE, kind: 'claims_done', store: 'epic', data: { titles: ['Rustwater'] } },
+      { id: 1, at: now - MINUTE, kind: 'store_session_ok', store: 'epic', data: {} },
+    ],
+  };
+
+  it('shows what Epic claims came to', async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: EPIC }) });
+    render(<App />);
+    expect(await screen.findByText('I have claimed 1 in Epic Games.')).toBeInTheDocument();
+    const cards = within(screen.getByRole('list', { name: 'Free games' })).getAllByRole('listitem');
+    expect(within(cards[0]!).getByText('Claimed')).toHaveClass('badge', 'ok');
+    expect(within(cards[1]!).getByText('Skipped')).toHaveClass('badge', 'unknown');
+    expect(within(cards[1]!).getByText('Not available in your region')).toBeInTheDocument();
+    expect(
+      within(cards[2]!).getByText('The order did not come to 0; I did not place it'),
+    ).toBeInTheDocument();
+    expect(
+      within(cards[3]!).getByText('Epic Games asked for a captcha and no one solved it; I will try again'),
+    ).toBeInTheDocument();
+    expect(within(cards[4]!).getByText('No longer free in Steam')).toBeInTheDocument();
+    const stores = screen.getByRole('region', { name: 'Your stores' });
+    expect(within(stores).getByText('Signed in as TestBunny. Checked 2 minutes ago')).toBeInTheDocument();
+    const recent = screen.getByRole('region', { name: 'Latest' });
+    for (const line of [
+      'Epic Games asks for a captcha to claim Rustwater. Solve it from Stores in the next 10 minutes.',
+      'No one solved the Epic Games captcha for Moss & Ember. I will try again next round.',
+      'I did not place the order for Lantern Row in Epic Games: it did not come to 0.',
+      'Paper Kingdoms is not claimed: it is not available in your region.',
+      'Rustwater, claimed in Epic Games.',
+    ]) {
+      expect(within(recent).getByText(line)).toBeInTheDocument();
+    }
+  });
+
+  it('says Epic claims in Spanish too', async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: EPIC }) }, { ...SETTINGS, language: 'es' });
+    render(<App />);
+    expect(await screen.findByText('He reclamado 1 en Epic Games.')).toBeInTheDocument();
+    for (const line of [
+      'No está disponible en tu región',
+      'El pedido no salía a 0 €; no lo he hecho',
+      'Epic Games pidió un captcha y nadie lo resolvió; lo reintento',
+      'Epic Games te pide un captcha para reclamar Rustwater. Resuélvelo desde Tiendas en los próximos 10 minutos.',
+      'Nadie ha resuelto el captcha de Epic Games para Moss & Ember. Lo reintento en la próxima ronda.',
+      'No he hecho el pedido de Lantern Row en Epic Games: no salía a 0 €.',
+      'Paper Kingdoms no se reclama: no está disponible en tu región.',
+    ]) {
+      expect(screen.getByText(line)).toBeInTheDocument();
+    }
+  });
+
+  it('says in the sidebar when a captcha waits for the person', async () => {
+    signedIn({
+      'GET /api/burrow': () => ({
+        body: {
+          ...EPIC,
+          running: true,
+          claiming: { store: 'epic', title: 'Rustwater', captchaUntil: now + 10 * MINUTE },
+        },
+      }),
+    });
+    render(<App />);
+    expect(await screen.findByText('Asks for a captcha')).toBeInTheDocument();
+    expect(screen.getByText('Epic Games · Rustwater')).toBeInTheDocument();
   });
 
   it('speaks Spanish when the panel does', async () => {

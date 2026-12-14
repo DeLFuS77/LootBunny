@@ -132,7 +132,7 @@ describe('Claimer', () => {
       { kind: 'claims_done', store: 'steam', data: { titles: ['Game 1'] } },
     ]);
     expect(claimer.active()).toBeNull();
-    expect(during).toEqual({ store: 'steam', title: 'Game 1', captcha: false });
+    expect(during).toEqual({ store: 'steam', title: 'Game 1', captchaUntil: null });
   });
 
   it('does not open Firefox when nothing is pending and the session was looked at today', async () => {

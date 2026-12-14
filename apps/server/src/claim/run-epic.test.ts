@@ -177,7 +177,11 @@ describe('Claimer in Epic', () => {
     });
 
     expect((await claimer.runRound(null)).epic).toMatchObject({ claimed: 1 });
-    expect(seen).toEqual({ store: 'epic', title: 'Rustwater', captcha: true });
+    expect(seen).toEqual({
+      store: 'epic',
+      title: 'Rustwater',
+      captchaUntil: t0.getTime() + 10 * 60_000,
+    });
     expect(claimer.active()).toBeNull();
     expect(kinds(db)).toContainEqual({ kind: 'claim_captcha', data: { offerId: 1, title: 'Rustwater' } });
   });
