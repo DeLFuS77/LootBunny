@@ -30,6 +30,8 @@ Not done yet: claiming in Prime Gaming, notifications and statistics.
 
 ## Run it
 
+The image is published as `ghcr.io/delfus77/lootbunny`. To build it yourself:
+
 ```sh
 docker build -f docker/Dockerfile -t lootbunny:dev .
 docker compose -f docker/compose.example.yml up -d
@@ -41,7 +43,11 @@ Everything LootBunny stores lives in the folder mounted at `/config`: the
 database, the store browser profiles and the key that encrypts saved secrets.
 The browser needs a shared memory of 1 GB (`shm_size`), as in the example.
 
-An Unraid template is planned.
+### Unraid
+
+Add the template from this repository, `unraid/lootbunny.xml`, in Docker, then
+open the panel from the container's WebUI. The template keeps the data in
+`/mnt/user/appdata/lootbunny` and sets the shared memory the browser needs.
 
 ## Development
 

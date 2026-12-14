@@ -25,6 +25,9 @@ RUN npm ci --omit=dev --workspace @lootbunny/server
 
 # ---- Runtime ----
 FROM node:22-bookworm-slim
+LABEL org.opencontainers.image.title="LootBunny" \
+      org.opencontainers.image.source="https://github.com/DeLFuS77/LootBunny" \
+      org.opencontainers.image.licenses="GPL-3.0-only"
 ENV NODE_ENV=production \
     LOOTBUNNY_CONFIG=/config \
     PORT=8080 \
