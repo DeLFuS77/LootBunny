@@ -2,7 +2,7 @@ import { render, screen, waitFor, within, fireEvent } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import type { Settings, StoreRow } from './api';
+import type { Burrow, Settings, StoreRow } from './api';
 
 vi.mock('@novnc/novnc', () => ({
   default: class {
@@ -60,11 +60,28 @@ function fakeServer(routes: Record<string, Handler>) {
   return { calls, routes };
 }
 
+const NO_ROUNDS: Burrow = {
+  offers: [],
+  stores: (['epic', 'steam', 'gog', 'prime'] as const).map((id) => ({
+    id,
+    enabled: true,
+    state: 'unknown',
+    stateSince: null,
+    lastCheckedAt: null,
+    lastCheck: null,
+  })),
+  events: [],
+  nextRunAt: Date.now() + 60_000,
+  lastRunAt: null,
+  running: false,
+};
+
 function signedIn(extra: Record<string, Handler> = {}, settings: Settings = SETTINGS) {
   return fakeServer({
     'GET /api/auth/state': () => ({ body: { setup: true, authenticated: true } }),
     'GET /api/settings': () => ({ body: settings }),
     'GET /api/stores': () => ({ body: STORES }),
+    'GET /api/burrow': () => ({ body: NO_ROUNDS }),
     ...extra,
   });
 }
@@ -189,7 +206,7 @@ describe('panel', () => {
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Burrow', 'Stats', 'Stores', 'Settings']);
-    expect(screen.getByText('No rounds yet')).toBeInTheDocument();
+    expect(await screen.findByText('No rounds yet')).toBeInTheDocument();
     await userEvent.setup().click(within(nav).getByRole('button', { name: 'Stats' }));
     expect(screen.getByRole('heading', { name: "What you've saved" })).toBeInTheDocument();
     expect(screen.getByText('No rounds yet')).toBeInTheDocument();
@@ -247,7 +264,9 @@ describe('settings', () => {
     render(<App />);
     await userEvent.setup().click(await screen.findByRole('checkbox', { name: 'GOG' }));
     await screen.findByText('Saved');
-    expect(server.calls.at(-1)?.body).toEqual({ stores: { gog: false } });
+    expect(server.calls.filter((call) => call.method === 'PUT').at(-1)?.body).toEqual({
+      stores: { gog: false },
+    });
     expect(screen.getByRole('checkbox', { name: 'GOG' })).not.toBeChecked();
   });
 
@@ -364,5 +383,175 @@ describe('stores', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The browser could not be opened. The log has the details.',
     );
+  });
+});
+
+describe('Burrow', () => {
+  const MINUTE = 60_000;
+  const now = Date.now();
+  const checked = (id: 'epic' | 'steam' | 'gog' | 'prime', lastCheck: string, extra = {}) => ({
+    id,
+    enabled: true,
+    state: 'unknown',
+    stateSince: null,
+    lastCheckedAt: now - 2 * MINUTE,
+    lastCheck,
+    ...extra,
+  });
+  const offer = (id: number, extra: object) => ({
+    id,
+    store: 'epic',
+    storeOfferId: String(id),
+    title: 'Game',
+    url: null,
+    coverUrl: null,
+    kind: 'game',
+    startsAt: null,
+    endsAt: null,
+    price: null,
+    reviewPercent: null,
+    firstSeenAt: now,
+    ...extra,
+  });
+  const WITH_OFFERS: Burrow = {
+    offers: [
+      offer(1, {
+        title: 'Skull and Bones Deluxe Edition',
+        coverUrl: 'https://cdn1.epicgames.com/offer/cover.jpg',
+        endsAt: now + 3 * 24 * 60 * MINUTE,
+        price: { amount: 3999, currency: 'USD', source: 'gamerpower' },
+      }),
+      offer(2, {
+        store: 'steam',
+        title: 'Rustwater',
+        price: { amount: 1479, currency: 'EUR', source: 'store' },
+      }),
+    ] as Burrow['offers'],
+    stores: [
+      checked('epic', 'ok'),
+      checked('steam', 'ok'),
+      checked('gog', 'unreachable', { state: 'error', stateSince: now - 20 * MINUTE }),
+      checked('prime', 'needs_browser'),
+    ] as Burrow['stores'],
+    events: [
+      {
+        id: 2,
+        at: now - 2 * MINUTE,
+        kind: 'round_finished',
+        store: null,
+        data: { reason: 'manual', found: 2, new: 1, failed: ['gog'] },
+      },
+      {
+        id: 1,
+        at: now - 2 * MINUTE,
+        kind: 'offer_new',
+        store: 'epic',
+        data: { title: 'Skull and Bones Deluxe Edition' },
+      },
+    ],
+    nextRunAt: now + 12 * 60 * MINUTE,
+    lastRunAt: now - 2 * MINUTE,
+    running: false,
+  };
+
+  it("shows this week's free games with their store, end and original price", async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: WITH_OFFERS }) });
+    render(<App />);
+    expect(
+      await screen.findByRole('heading', { name: 'There are 2 free games this week' }),
+    ).toBeInTheDocument();
+    const shelf = screen.getByRole('list', { name: 'Free games' });
+    const cards = within(shelf).getAllByRole('listitem');
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]!).getByText('Skull and Bones Deluxe Edition')).toBeInTheDocument();
+    expect(within(cards[0]!).getByText(/^Epic Games, until /)).toBeInTheDocument();
+    expect(within(cards[0]!).getByText('$39.99')).toBeInTheDocument();
+    expect(within(cards[1]!).getByText('Steam')).toBeInTheDocument();
+    expect(within(cards[1]!).getByText('€14.79')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'GamerPower' })).toHaveAttribute(
+      'href',
+      'https://www.gamerpower.com',
+    );
+  });
+
+  it('only credits GamerPower when one of its prices is shown', async () => {
+    signedIn({
+      'GET /api/burrow': () => ({ body: { ...WITH_OFFERS, offers: WITH_OFFERS.offers.slice(1) } }),
+    });
+    render(<App />);
+    expect(
+      await screen.findByRole('heading', { name: 'There is 1 free game this week' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'GamerPower' })).not.toBeInTheDocument();
+  });
+
+  it('says how each store went, with a failing one as an error', async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: WITH_OFFERS }) });
+    render(<App />);
+    const stores = await screen.findByRole('region', { name: 'Your stores' });
+    expect(within(stores).getAllByText('Checked 2 minutes ago')).toHaveLength(2);
+    expect(within(stores).getByText(/^Not answering since /)).toBeInTheDocument();
+    expect(within(stores).getByText('Error')).toHaveClass('badge', 'error');
+    expect(within(stores).getByText(/Amazon only shows its list inside a browser/)).toBeInTheDocument();
+    const recent = screen.getByRole('region', { name: 'Latest' });
+    expect(within(recent).getByText('Manual round: 2 free games, 1 new.')).toBeInTheDocument();
+    expect(
+      within(recent).getByText('New in Epic Games: Skull and Bones Deluxe Edition.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says so when a round found nothing free', async () => {
+    signedIn({
+      'GET /api/burrow': () => ({ body: { ...WITH_OFFERS, offers: [], events: [] } }),
+    });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'No free games right now' })).toBeInTheDocument();
+    expect(screen.getByText('Nothing free at the moment')).toBeInTheDocument();
+  });
+
+  it('checks now on demand and shows the round running', async () => {
+    let running = false;
+    const server = signedIn({
+      'GET /api/burrow': () => ({ body: { ...WITH_OFFERS, running } }),
+      'POST /api/rounds': () => {
+        running = true;
+        return { status: 202, body: { id: 7 } };
+      },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Check now' }));
+    expect(server.calls.some((call) => call.method === 'POST' && call.path === '/api/rounds')).toBe(true);
+    expect(await screen.findByText('Checking…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
+  });
+
+  it('shows the round running when one had already started', async () => {
+    signedIn({
+      'GET /api/burrow': () => ({ body: { ...WITH_OFFERS, running: true } }),
+      'POST /api/rounds': () => ({
+        status: 409,
+        body: { error: 'round_running', message: 'busy', running: true },
+      }),
+    });
+    render(<App />);
+    expect(await screen.findByText('Checking…')).toBeInTheDocument();
+  });
+
+  it('shows the countdown to the next round', async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: WITH_OFFERS }) });
+    render(<App />);
+    expect(await screen.findByText(/^(11 h 59 min|12 h 0 min)$/)).toBeInTheDocument();
+    expect(screen.getByText(/^until the next round, at \d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  it('speaks Spanish when the panel does', async () => {
+    signedIn({ 'GET /api/burrow': () => ({ body: WITH_OFFERS }) }, { ...SETTINGS, language: 'es' });
+    render(<App />);
+    expect(
+      await screen.findByRole('heading', { name: 'Hay 2 juegos gratis esta semana' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('39,99 US$')).toBeInTheDocument();
+    expect(screen.getByText('Ronda manual: 2 juegos gratis, 1 nuevo.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comprobar ahora' })).toBeInTheDocument();
   });
 });

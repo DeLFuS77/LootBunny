@@ -28,10 +28,13 @@ const ORDER: View[] = ['burrow', 'stats', 'stores', 'settings'];
 export function Layout({
   view,
   onView,
+  footer,
   children,
 }: {
   view: View;
   onView: (view: View) => void;
+  /** What sits at the bottom of the sidebar: the next round. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -57,6 +60,7 @@ export function Layout({
             </button>
           ))}
         </nav>
+        {footer}
       </aside>
       <main>{children}</main>
     </div>

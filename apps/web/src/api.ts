@@ -25,6 +25,56 @@ export interface StoreRow {
   browserOpen: boolean;
 }
 
+export interface Price {
+  /** Minor units (cents). */
+  amount: number;
+  currency: string;
+  source: 'store' | 'gamerpower';
+}
+
+export interface Offer {
+  id: number;
+  store: StoreId;
+  storeOfferId: string;
+  title: string;
+  url: string | null;
+  coverUrl: string | null;
+  kind: 'game' | 'addon';
+  startsAt: number | null;
+  endsAt: number | null;
+  price: Price | null;
+  reviewPercent: number | null;
+  firstSeenAt: number;
+}
+
+export type LastCheck = 'ok' | 'changed' | 'unreachable' | 'needs_browser';
+
+export interface BurrowStore {
+  id: StoreId;
+  enabled: boolean;
+  state: StoreState;
+  stateSince: number | null;
+  lastCheckedAt: number | null;
+  lastCheck: LastCheck | null;
+}
+
+export interface BurrowEvent {
+  id: number;
+  at: number;
+  kind: string;
+  store: StoreId | null;
+  data: Record<string, unknown>;
+}
+
+export interface Burrow {
+  offers: Offer[];
+  stores: BurrowStore[];
+  events: BurrowEvent[];
+  nextRunAt: number;
+  lastRunAt: number | null;
+  running: boolean;
+}
+
 export interface AuthState {
   setup: boolean;
   authenticated: boolean;
@@ -85,4 +135,6 @@ export const api = {
   stores: () => request<StoreRow[]>('GET', '/api/stores'),
   openStore: (id: StoreId) => request<{ ok: true }>('POST', `/api/stores/${id}/login`),
   closeRemote: () => request<{ ok: true }>('POST', '/api/remote/close'),
+  burrow: () => request<Burrow>('GET', '/api/burrow'),
+  startRound: () => request<{ id: number }>('POST', '/api/rounds'),
 };

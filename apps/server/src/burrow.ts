@@ -7,6 +7,7 @@ export interface BurrowStore {
   id: StoreId;
   enabled: boolean;
   state: string;
+  stateSince: number | null;
   lastCheckedAt: number | null;
   lastCheck: string | null;
 }
@@ -31,11 +32,12 @@ export interface Burrow {
 /** Everything the Burrow view shows, in one answer. Add-ons are not shown: they are never claimed yet. */
 export function readBurrow(db: Db, rounds: Rounds, now: Date): Burrow {
   const rows = db
-    .prepare('SELECT id, enabled, state, last_checked_at, last_check FROM stores')
+    .prepare('SELECT id, enabled, state, state_since, last_checked_at, last_check FROM stores')
     .all() as Array<{
     id: StoreId;
     enabled: number;
     state: string;
+    state_since: number | null;
     last_checked_at: number | null;
     last_check: string | null;
   }>;
@@ -50,6 +52,7 @@ export function readBurrow(db: Db, rounds: Rounds, now: Date): Burrow {
         id,
         enabled: row?.enabled === 1,
         state: row?.state ?? 'unknown',
+        stateSince: row?.state_since ?? null,
         lastCheckedAt: row?.last_checked_at ?? null,
         lastCheck: row?.last_check ?? null,
       };

@@ -87,7 +87,17 @@ function harness(options: { auto?: boolean; steam?: Answer } = {}) {
     }
     throw new Error('The round did not finish.');
   };
-  return { app, db, clock, asked, gate, release: () => waiting.splice(0).forEach((resolve) => resolve()), inject, login, settle };
+  return {
+    app,
+    db,
+    clock,
+    asked,
+    gate,
+    release: () => waiting.splice(0).forEach((resolve) => resolve()),
+    inject,
+    login,
+    settle,
+  };
 }
 
 describe('rounds over the API', () => {
@@ -166,6 +176,7 @@ describe('rounds over the API', () => {
     });
     const burrow = (await inject('GET', '/api/burrow', cookie)).json();
     expect(burrow.events[0].data.failed).toEqual(['steam']);
+    expect(burrow.stores[1]).toMatchObject({ id: 'steam', state: 'error', stateSince: expect.any(Number) });
     expect(
       burrow.events.some(
         (event: { kind: string; store: string }) => event.kind === 'store_failed' && event.store === 'steam',
