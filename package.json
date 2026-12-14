@@ -13,8 +13,9 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p packages/core && tsc -p apps/server",
-    "format": "prettier --write ."
+    "typecheck": "tsc -p packages/core && tsc -p apps/server && tsc -p apps/web",
+    "format": "prettier --write .",
+    "build": "npm run build -w @lootbunny/web && npm run build -w @lootbunny/server"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
