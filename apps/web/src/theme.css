@@ -665,9 +665,9 @@ input[type='range'] {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.round.checking svg circle:last-child {
+/* Spin the whole ring: the arc keeps its own -90deg turn, which a second origin would throw off. */
+.round.checking svg {
   animation: spin 1.2s linear infinite;
-  transform-origin: 26px 26px;
 }
 @keyframes spin {
   to {
@@ -879,7 +879,7 @@ input[type='range'] {
   * {
     transition: none !important;
   }
-  .round.checking svg circle:last-child {
+  .round.checking svg {
     animation: none;
   }
 }
