@@ -1,6 +1,8 @@
 #!/bin/sh
 # Starts the virtual screen, the VNC server (loopback only) and LootBunny, as the PUID/PGID user.
 set -eu
+# The browser profiles hold the stores' signed-in sessions: nothing LootBunny writes is for other users.
+umask 077
 
 PUID="${PUID:-99}"
 PGID="${PGID:-100}"
@@ -18,6 +20,8 @@ if [ "$(id -u)" = "0" ]; then
 else
   RUN_AS=""
 fi
+# Done as the folder's owner: root may lack CAP_FOWNER when capabilities are dropped.
+$RUN_AS chmod 700 "$LOOTBUNNY_CONFIG" 2>/dev/null || true
 
 HOME="$(getent passwd "$PUID" | cut -d: -f6 || true)"
 [ -n "$HOME" ] || HOME=/tmp
