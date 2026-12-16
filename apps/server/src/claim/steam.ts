@@ -7,7 +7,7 @@
 import { parse, type HTMLElement as ParsedElement } from 'node-html-parser';
 import type { ClaimOutcome } from './claims';
 import type { StorePage } from './driver';
-import { isVerificationPage, type GameClaim, type Pace } from './page';
+import { NO_HOOKS, isVerificationPage, type ClaimHooks, type GameClaim, type Pace } from './page';
 import type { SessionSignal } from './state';
 
 export const STEAM_STORE_URL = 'https://store.steampowered.com/';
@@ -178,6 +178,7 @@ export async function claimSteamGame(
   page: StorePage,
   offer: { storeOfferId: string; url: string | null },
   pace: Pace,
+  hooks: ClaimHooks = NO_HOOKS,
 ): Promise<GameClaim> {
   const address = offer.url ?? `${STEAM_STORE_URL}${offer.storeOfferId}/`;
   let reading = await look(page, pace, address);
@@ -200,6 +201,7 @@ export async function claimSteamGame(
   if (reading.owned) return { session, outcome: { result: 'owned', reason: null } };
   if (reading.freeSubId === null) return { session, outcome: { result: 'failed', reason: 'not_free' } };
 
+  hooks.committing();
   const sent = await page.evaluate(sendFreeLicense, reading.freeSubId);
   if (sent === 'signed-out') return { session: { state: 'out' }, outcome: null };
   if (sent === 'no-form') return { session, outcome: { result: 'failed', reason: 'page_changed' } };

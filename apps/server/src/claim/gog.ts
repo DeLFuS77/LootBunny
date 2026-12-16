@@ -6,9 +6,11 @@
 import { GOG_HOME_URL, parseGogHome } from '@lootbunny/discovery';
 import type { StorePage } from './driver';
 import {
+  NO_HOOKS,
   fetchInPage,
   isVerificationPage,
   parseJson,
+  type ClaimHooks,
   type GameClaim,
   type Pace,
   type PageAnswer,
@@ -114,6 +116,7 @@ export async function claimGogGiveaway(
   offer: { storeOfferId: string },
   pace: Pace,
   now: Date,
+  hooks: ClaimHooks = NO_HOOKS,
 ): Promise<GameClaim> {
   const seen = await look(page, pace);
   const { session, status } = seen;
@@ -127,6 +130,7 @@ export async function claimGogGiveaway(
     return { session, outcome: { result: 'skipped', reason: 'not_running' } };
   }
 
+  hooks.committing();
   const answer = readGogClaim(await fetchInPage(page, GOG_CLAIM_URL));
   if (answer === 'signed-out') return { session: { state: 'out' }, outcome: null };
   if (answer === 'already') return { session, outcome: { result: 'owned', reason: null } };

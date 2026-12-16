@@ -82,6 +82,20 @@ describe('claimGogGiveaway', () => {
     expect(tab.visits).toEqual([GOG_HOME_URL]);
   });
 
+  it('counts the claim as unconfirmed before sending it', async () => {
+    const { tab, used } = gogTab({
+      [GOG_STATUS_URL]: [answer(200, '{"isClaimed":false}')],
+      [GOG_ACCOUNT_URL]: account,
+      [GOG_CLAIM_URL]: [answer(200, '{}')],
+      [GOG_OWNED_URL]: [answer(200, `{"owned":[${GAME}]}`)],
+    });
+    let sentBefore: string[] | null = null;
+    const hooks = { committing: () => (sentBefore = [...used]), captcha: () => {} };
+    await claimGogGiveaway(tab, { storeOfferId: GAME }, NO_PACE, now, hooks);
+    expect(sentBefore).not.toBeNull();
+    expect(sentBefore).not.toContain(GOG_CLAIM_URL);
+  });
+
   it('does not call a claim GOG never lists claimed', async () => {
     const { tab } = gogTab({
       [GOG_STATUS_URL]: [answer(200, '{"isClaimed":false}')],
