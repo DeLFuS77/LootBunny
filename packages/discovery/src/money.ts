@@ -10,7 +10,10 @@ const SYMBOLS: Array<[RegExp, string]> = [
  */
 export function parseMoney(text: string): { amount: number; currency: string } | null {
   const currency = SYMBOLS.find(([pattern]) => pattern.test(text))?.[1];
-  const digits = text.match(/\d[\d.,\s]*/)?.[0]?.replace(/\s/g, '');
+  const digits = text
+    .match(/\d[\d.,\s]*/)?.[0]
+    ?.replace(/\s/g, '')
+    .replace(/[.,]+$/, '');
   if (!currency || !digits) return null;
 
   // The last separator followed by exactly two digits is the decimal one; any other is grouping.
