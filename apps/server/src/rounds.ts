@@ -16,14 +16,27 @@ export function nextRunAt(schedule: Settings['schedule'], lastStartedAt: Date | 
     const due = lastStartedAt.getTime() + schedule.hours * HOUR;
     return new Date(Math.max(due, now.getTime()));
   }
+  if (lastStartedAt) {
+    // The latest fixed time already past; a round started up to a minute early still covers it.
+    const missed = [-1, 0]
+      .flatMap((day) => schedule.times.map((time) => slot(now, day, time)))
+      .filter((candidate) => candidate <= now)
+      .at(-1);
+    if (missed && missed.getTime() - 60_000 > lastStartedAt.getTime()) return now;
+  }
   for (let day = 0; day < 2; day++) {
     for (const time of schedule.times) {
-      const [hours, minutes] = time.split(':').map(Number) as [number, number];
-      const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, hours, minutes);
+      const candidate = slot(now, day, time);
       if (candidate > now) return candidate;
     }
   }
   return new Date(now.getTime() + 24 * HOUR);
+}
+
+/** A fixed HH:MM time on the day `day` days from now's, in local time. */
+function slot(now: Date, day: number, time: string): Date {
+  const [hours, minutes] = time.split(':').map(Number) as [number, number];
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, hours, minutes);
 }
 
 export interface RoundsDeps {

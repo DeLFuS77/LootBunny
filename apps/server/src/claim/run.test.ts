@@ -122,8 +122,10 @@ describe('Claimer', () => {
     const run = db.prepare('INSERT INTO runs (started_at, reason) VALUES (?, ?)').run(t0.getTime(), 'manual');
     const summary = await claimer.runRound(Number(run.lastInsertRowid));
     expect(summary.steam).toMatchObject({ claimed: 1, session: 'ok' });
-    expect(db.prepare('SELECT result, run_id FROM claims').all()).toEqual([
-      { result: 'claimed', run_id: Number(run.lastInsertRowid) },
+    // Unconfirmed from the moment the license is sent, as in Epic, until Steam shows the game.
+    expect(db.prepare('SELECT result, reason, run_id FROM claims ORDER BY id').all()).toEqual([
+      { result: 'failed', reason: 'unconfirmed', run_id: Number(run.lastInsertRowid) },
+      { result: 'claimed', reason: null, run_id: Number(run.lastInsertRowid) },
     ]);
     expect(fake.state).toMatchObject({ opened: ['steam'], closed: 1, claiming: null });
     expect(steamState(db)).toMatchObject({ state: 'ok', account_name: 'BunnyTester' });

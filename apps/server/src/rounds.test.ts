@@ -42,6 +42,26 @@ describe('nextRunAt', () => {
     const schedule = { mode: 'times' as const, hours: 12 as const, times: ['05:00', '17:05'] };
     expect(nextRunAt(schedule, null, new Date(2026, 11, 14, 17, 5))).toEqual(new Date(2026, 11, 15, 5, 0));
   });
+
+  const fixed = { mode: 'times' as const, hours: 12 as const, times: ['05:00', '17:05'] };
+
+  it('runs at once when a fixed time passed while LootBunny was off', () => {
+    expect(nextRunAt(fixed, new Date(2026, 11, 13, 17, 5), now)).toEqual(now);
+  });
+
+  it('runs at once when yesterday evening was missed, before the first time of today', () => {
+    const early = new Date(2026, 11, 14, 3, 0);
+    expect(nextRunAt(fixed, new Date(2026, 11, 13, 5, 0), early)).toEqual(early);
+  });
+
+  it('waits for the next fixed time once the last one was run', () => {
+    expect(nextRunAt(fixed, new Date(2026, 11, 14, 5, 0), now)).toEqual(new Date(2026, 11, 14, 17, 5));
+  });
+
+  it('counts a round started just before a fixed time as that one', () => {
+    const later = new Date(2026, 11, 14, 17, 30);
+    expect(nextRunAt(fixed, new Date(2026, 11, 14, 17, 4, 59), later)).toEqual(new Date(2026, 11, 15, 5, 0));
+  });
 });
 
 type Answer = () => Response | Promise<Response>;

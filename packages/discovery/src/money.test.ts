@@ -13,6 +13,11 @@ describe('parseMoney', () => {
     expect(parseMoney('$1,299.50')).toEqual({ amount: 129950, currency: 'USD' });
   });
 
+  it('ignores punctuation that follows the price', () => {
+    expect(parseMoney('$9.99.')).toEqual({ amount: 999, currency: 'USD' });
+    expect(parseMoney('4,99 €, then free')).toEqual({ amount: 499, currency: 'EUR' });
+  });
+
   it('reads pounds', () => {
     expect(parseMoney('£12.49')).toEqual({ amount: 1249, currency: 'GBP' });
   });

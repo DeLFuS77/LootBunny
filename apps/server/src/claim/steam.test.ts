@@ -162,6 +162,18 @@ describe('claimSteamGame', () => {
     expect(tab.calls.map((call) => call.name)).toEqual(['passAgeCheck', 'sendFreeLicense']);
   });
 
+  it('counts the claim as unconfirmed before sending the free license', async () => {
+    const tab = new FakePage({ [APP]: [{ html: free }, { html: owned }] }, { sendFreeLicense: () => 'sent' });
+    let callsBefore: number | null = null;
+    const hooks = { committing: () => (callsBefore = tab.calls.length), captcha: () => {} };
+    expect((await claimSteamGame(tab, offer, NO_PACE, hooks)).outcome).toEqual({
+      result: 'claimed',
+      reason: null,
+    });
+    expect(callsBefore).toBe(0);
+    expect(tab.calls.map((call) => call.name)).toEqual(['sendFreeLicense']);
+  });
+
   it('gives up when the age check comes back after it was answered', async () => {
     const check = { url: 'https://store.steampowered.com/agecheck/app/400001/', html: ageCheck };
     const tab = new FakePage({ [APP]: check }, { passAgeCheck: () => 'sent' });

@@ -47,13 +47,13 @@ interface StoreAdapter {
 
 const ADAPTERS: Record<ClaimStore, StoreAdapter> = {
   steam: {
-    claim: (page, offer, pace) => claimSteamGame(page, offer, pace),
+    claim: (page, offer, pace, _now, hooks) => claimSteamGame(page, offer, pace, hooks),
     check: checkSteamSession,
     pace: REAL_PACE,
     timeoutMs: 4 * 60_000,
   },
   gog: {
-    claim: (page, offer, pace, now) => claimGogGiveaway(page, offer, pace, now),
+    claim: (page, offer, pace, now, hooks) => claimGogGiveaway(page, offer, pace, now, hooks),
     check: checkGogSession,
     pace: REAL_PACE,
     timeoutMs: 4 * 60_000,
