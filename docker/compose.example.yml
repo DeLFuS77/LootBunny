@@ -13,3 +13,8 @@ services:
       - ./data:/config
     shm_size: 1gb
     mem_limit: 3g
+    # Startup only needs to hand the folder and processes to PUID:PGID, and to stop them.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, KILL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 1024

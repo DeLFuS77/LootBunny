@@ -49,6 +49,25 @@ Add the template from this repository, `unraid/lootbunny.xml`, in Docker, then
 open the panel from the container's WebUI. The template keeps the data in
 `/mnt/user/appdata/lootbunny` and sets the shared memory the browser needs.
 
+### Hardening
+
+The browser profiles in `/config` hold your signed-in store sessions, so treat
+the folder like a password store:
+
+- LootBunny makes `/config` readable only by `PUID` (mode 700) and creates
+  its files for that user only. Back it up as root.
+- The example and the template drop every Linux capability except the four the
+  startup needs (`CHOWN`, `SETUID`, `SETGID`, `KILL`), set `no-new-privileges`
+  and limit the container to 1024 processes. Without `KILL` the container
+  cannot stop LootBunny cleanly.
+- Do not forward the panel's port to the internet. Reach it from your home
+  network or through a VPN.
+- To update only when you choose, use a version tag such as `:0.1.0` instead
+  of `:latest`.
+
+LootBunny's own code talks only to the stores and to gamerpower.com, for
+prices. Firefox's telemetry is turned off.
+
 ## Development
 
 ```sh
