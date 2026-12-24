@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { DiscoveredOffer } from '@lootbunny/discovery';
 import { describe, expect, it } from 'vitest';
-import type { StoreBrowser } from '../browser';
+import { BrowserBusyError, LOGIN_URLS, type StoreBrowser } from '../browser';
 import { openDb, type Db } from '../db';
 import { saveReadings } from '../offers';
 import { writeSettings } from '../settings';
@@ -69,14 +69,19 @@ function setup(tabs: FakePage[], opts: { timeoutMs?: number; pace?: Pace } = {})
   const db = openDb(join(tempDir(), 'lootbunny.db'));
   writeSettings(db, { stores: { steam: false, gog: false } });
   saveReadings(db, [{ store: 'epic', status: 'ok', offers: [offer] }], t0);
-  const state = { opened: 0, closed: 0, claiming: false };
+  const state = { opened: 0, closed: 0, claiming: false, steps: [] as string[] };
   const browser: StoreBrowser = {
     open: async () => {},
     close: async () => {},
     current: () => null,
     claiming: () => (state.claiming ? 'epic' : null),
     forget: () => {},
+    async visit(_store, url, stay) {
+      state.steps.push(`visit ${url}`);
+      await stay();
+    },
     async openForClaim(): Promise<ClaimSession> {
+      state.steps.push('claim');
       const page = tabs[Math.min(state.opened, tabs.length - 1)]!;
       state.opened += 1;
       state.claiming = true;
@@ -97,7 +102,7 @@ function setup(tabs: FakePage[], opts: { timeoutMs?: number; pace?: Pace } = {})
     pace: opts.pace ?? NO_PACE,
     storeTimeoutMs: opts.timeoutMs ?? 5000,
   });
-  return { db, claimer, state };
+  return { db, claimer, state, browser };
 }
 
 const claims = (db: Db) =>
@@ -126,6 +131,31 @@ describe('Claimer in Epic', () => {
     expect(db.prepare("SELECT account_name FROM stores WHERE id = 'epic'").get()).toEqual({
       account_name: 'TestBunny',
     });
+  });
+
+  it("renews Epic's 8-hour session in a plain window before claiming, outside the claim's time", async () => {
+    const pace: Pace = { ...NO_PACE, renew: () => new Promise((done) => setTimeout(done, 150)) };
+    const tabs = [epicTab([s(), s(), s({ done: 'launcher' }), owned])];
+    const { claimer, state } = setup(tabs, { pace, timeoutMs: 100 });
+    expect((await claimer.runRound(null)).epic).toMatchObject({ claimed: 1, session: 'ok' });
+    expect(state.steps).toEqual([`visit ${LOGIN_URLS.epic}`, 'claim']);
+  });
+
+  it('does not renew when it only looks at the session, right after the person signed in', async () => {
+    const { claimer, state } = setup([epicTab([s()])]);
+    await claimer.checkSession('epic');
+    expect(state.steps).toEqual(['claim']);
+  });
+
+  it('leaves the claim for the next round when the browser is taken before it can renew', async () => {
+    const { db, claimer, state, browser } = setup([epicTab([s()])]);
+    browser.visit = async () => {
+      throw new BrowserBusyError('steam');
+    };
+    expect((await claimer.runRound(null)).epic).toMatchObject({ postponed: true });
+    expect(state.opened).toBe(0);
+    expect(claims(db)).toEqual([]);
+    expect(claimer.active()).toBeNull();
   });
 
   it('tells an order it could not confirm, even though it was counted so before "Get"', async () => {

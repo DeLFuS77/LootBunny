@@ -1,5 +1,5 @@
 import type { StoreId } from '@lootbunny/core';
-import { BrowserBusyError, type StoreBrowser } from '../browser';
+import { BrowserBusyError, LOGIN_URLS, type StoreBrowser } from '../browser';
 import type { Db } from '../db';
 import { readSettings } from '../settings';
 import { pendingOffers, recordClaim, type ClaimOutcome, type PendingOffer } from './claims';
@@ -43,6 +43,8 @@ interface StoreAdapter {
   check(page: StorePage, pace: Pace): Promise<SessionSignal>;
   pace: Pace;
   timeoutMs: number;
+  /** A page to show in a plain window before a round's work, so the store renews its session. */
+  renewUrl?: string;
 }
 
 const ADAPTERS: Record<ClaimStore, StoreAdapter> = {
@@ -64,6 +66,9 @@ const ADAPTERS: Record<ClaimStore, StoreAdapter> = {
     check: checkEpicSession,
     pace: EPIC_PACE,
     timeoutMs: 8 * 60_000,
+    // Epic's session lasts 8 hours, less than the time between rounds. Its sign-in page starts a new
+    // one from the remembered sign-in, and a claim's browser is turned away there.
+    renewUrl: LOGIN_URLS.epic,
   },
 };
 
@@ -166,7 +171,7 @@ export class Claimer {
 
     try {
       const pace = this.paceOf(store);
-      await this.withBrowser(store, async (page, stillOn, extend) => {
+      const work = async (page: StorePage, stillOn: () => boolean, extend: (ms: number) => void) => {
         let session: SessionSignal | null = null;
         for (const [index, offer] of toClaim.slice(0, GAMES_PER_ROUND).entries()) {
           if (index > 0) await pace.between();
@@ -202,7 +207,8 @@ export class Claimer {
         if (!session) session = await ADAPTERS[store].check(page, pace);
         if (!stillOn()) return;
         summary.session = this.applySession(store, session);
-      });
+      };
+      await this.withBrowser(store, work, ADAPTERS[store].renewUrl);
     } catch (error) {
       if (error instanceof BrowserBusyError) {
         summary.postponed = true;
@@ -229,20 +235,23 @@ export class Claimer {
   /**
    * Lends the store's browser to some work, for at most the store's time, which the work may
    * extend (a captcha waiting for a person). Firefox is closed whatever happens; work that outlives
-   * its time sees stillOn() turn false and saves nothing more.
+   * its time sees stillOn() turn false and saves nothing more. The visit to `renewUrl`, when given,
+   * comes first and does not count towards that time.
    */
   private async withBrowser(
     store: ClaimStore,
     work: (page: StorePage, stillOn: () => boolean, extend: (ms: number) => void) => Promise<void>,
+    renewUrl?: string,
   ): Promise<void> {
     this.busyWith = store;
     let session: ClaimSession | null = null;
     let on = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let allowedMs = this.deps.storeTimeoutMs ?? ADAPTERS[store].timeoutMs;
-    const started = Date.now();
     let extend: (ms: number) => void = () => {};
     try {
+      if (renewUrl) await this.deps.browser.visit(store, renewUrl, () => this.paceOf(store).renew());
+      const started = Date.now();
       const timeout = new Promise<never>((_, reject) => {
         const arm = () => {
           clearTimeout(timer);

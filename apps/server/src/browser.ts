@@ -18,6 +18,11 @@ export interface StoreBrowser {
   close(): Promise<void>;
   /** The store whose window the person has open. */
   current(): StoreId | null;
+  /**
+   * Shows a page in a plain window, with no control channel, until `stay` ends, then closes it.
+   * Busy while anything is open.
+   */
+  visit(store: StoreId, url: string, stay: () => Promise<void>): Promise<void>;
   /** Opens the store's profile with a control channel, for a claim. Busy while anything is open. */
   openForClaim(store: StoreId, url: string): Promise<ClaimSession>;
   /** The store a claim is using the browser for. */
@@ -100,24 +105,41 @@ export class BrowserManager implements StoreBrowser {
       await this.active.ready;
       return;
     }
+    await this.openPlain(store, url, false);
+  }
+
+  async visit(store: StoreId, url: string, stay: () => Promise<void>): Promise<void> {
+    if (this.active) throw new BrowserBusyError(this.active.store);
+    const { browser, release } = await this.openPlain(store, url, true);
+    try {
+      await stay();
+    } finally {
+      await browser.close().catch(() => {});
+      release();
+    }
+  }
+
+  /** Starts a plain window and holds the browser for it. The caller has checked that it is free. */
+  private async openPlain(
+    store: StoreId,
+    url: string,
+    claim: boolean,
+  ): Promise<{ browser: LaunchedBrowser; release: () => void }> {
+    const release = () => {
+      if (this.active === mine) this.active = null;
+    };
     const profileDir = join(this.configDir, 'browser', store);
     mkdirSync(profileDir, { recursive: true });
     const mine: { store: StoreId; ready: Promise<LaunchedBrowser>; claim: boolean } = {
       store,
-      claim: false,
-      ready: this.launch({
-        profileDir,
-        url,
-        onClosed: () => {
-          if (this.active === mine) this.active = null;
-        },
-      }),
+      claim,
+      ready: this.launch({ profileDir, url, onClosed: release }),
     };
     this.active = mine;
     try {
-      await mine.ready;
+      return { browser: await mine.ready, release };
     } catch (error) {
-      if (this.active === mine) this.active = null;
+      release();
       throw error;
     }
   }

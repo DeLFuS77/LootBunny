@@ -38,6 +38,7 @@ function fakeBrowser(makePage: (store: StoreId) => StorePage | Error) {
   const state = {
     opened: [] as StoreId[],
     closed: 0,
+    visited: [] as StoreId[],
     personWindow: null as StoreId | null,
     claiming: null as StoreId | null,
   };
@@ -47,6 +48,7 @@ function fakeBrowser(makePage: (store: StoreId) => StorePage | Error) {
     current: () => state.personWindow,
     claiming: () => state.claiming,
     forget: () => {},
+    visit: async (store) => void state.visited.push(store),
     async openForClaim(store): Promise<ClaimSession> {
       state.opened.push(store);
       const made = makePage(store);
@@ -125,7 +127,7 @@ describe('Claimer', () => {
     expect(db.prepare('SELECT result, run_id FROM claims').all()).toEqual([
       { result: 'claimed', run_id: Number(run.lastInsertRowid) },
     ]);
-    expect(fake.state).toMatchObject({ opened: ['steam'], closed: 1, claiming: null });
+    expect(fake.state).toMatchObject({ opened: ['steam'], visited: [], closed: 1, claiming: null });
     expect(steamState(db)).toMatchObject({ state: 'ok', account_name: 'BunnyTester' });
     expect(events(db)).toEqual([
       { kind: 'store_session_ok', store: 'steam', data: {} },

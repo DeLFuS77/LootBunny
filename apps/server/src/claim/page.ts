@@ -12,6 +12,8 @@ export interface Pace {
   confirm(): Promise<void>;
   /** Between two looks at a page that is changing by itself, such as a checkout. */
   poll(): Promise<void>;
+  /** While a plain window renews a store's session: its sign-in page, then back to the store. */
+  renew(): Promise<void>;
 }
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -21,6 +23,7 @@ export const REAL_PACE: Pace = {
   between: () => sleep(20_000 + Math.floor(Math.random() * 25_000)),
   confirm: () => sleep(10_000),
   poll: () => sleep(1_500),
+  renew: () => sleep(30_000),
 };
 
 /** Epic's: a longer, more varied pause between games, as its checkout draws more attention. */
@@ -34,6 +37,7 @@ export const NO_PACE: Pace = {
   between: async () => {},
   confirm: async () => {},
   poll: async () => {},
+  renew: async () => {},
 };
 
 /** What a claim tells the round while it works. */

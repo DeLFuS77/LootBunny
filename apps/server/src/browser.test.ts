@@ -177,6 +177,40 @@ describe('BrowserManager for a claim', () => {
     expect(browser.current()).toBeNull();
   });
 
+  it('visits a page in a plain window, keeps the person out meanwhile, and closes it', async () => {
+    const ports: Array<number | undefined> = [];
+    const fake = fakeLauncher();
+    const browser = new BrowserManager({
+      configDir: tempDir(),
+      launch: async (request) => {
+        ports.push(request.remotePort);
+        return fake.launch(request);
+      },
+    });
+    await browser.visit('epic', 'https://example.test/login', async () => {
+      expect(browser.claiming()).toBe('epic');
+      expect(browser.current()).toBeNull();
+      await expect(browser.open('epic', 'https://example.test/')).rejects.toBeInstanceOf(BrowserBusyError);
+      expect(fake.windows[0]?.closed).toBe(false);
+    });
+    expect(ports).toEqual([undefined]);
+    expect(fake.windows[0]?.closed).toBe(true);
+    expect(browser.claiming()).toBeNull();
+  });
+
+  it('never visits in a window the person has open, and closes its own when the wait fails', async () => {
+    const fake = fakeLauncher();
+    const browser = claimManager(fake, fakeConnect().connect);
+    await browser.open('epic', 'https://example.test/login');
+    const visit = (stay: () => Promise<void>) => browser.visit('epic', 'https://example.test/', stay);
+    await expect(visit(async () => {})).rejects.toBeInstanceOf(BrowserBusyError);
+    expect(fake.windows[0]?.closed).toBe(false);
+    await browser.close();
+    await expect(visit(() => Promise.reject(new Error('stopped')))).rejects.toThrow('stopped');
+    expect(fake.windows[1]?.closed).toBe(true);
+    expect(browser.claiming()).toBeNull();
+  });
+
   it('closes Firefox and frees the browser when the claim is done', async () => {
     const fake = fakeLauncher();
     const control = fakeConnect();
